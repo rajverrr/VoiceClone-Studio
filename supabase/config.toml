@@ -1,0 +1,25 @@
+project_id = "voiceclone-studio"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["https://*.pages.dev"]
+
+[functions.create-razorpay-order]
+verify_jwt = true
+
+[functions.verify-razorpay-payment]
+verify_jwt = true
+
+[functions.start-clone-job]
+verify_jwt = true
+
+[functions.modal-webhook]
+verify_jwt = false
