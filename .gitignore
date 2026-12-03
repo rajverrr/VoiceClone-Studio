@@ -20,7 +20,6 @@ outputs/*
 .env
 .env.*
 !.env.example
-!web-saas/.env.example
 
 # SaaS frontend build & deps
 web-saas/node_modules/
@@ -28,3 +27,4 @@ web-saas/dist/
 *.tsbuildinfo
 web-saas/.env
 web-saas/.env.*
+!web-saas/.env.example
