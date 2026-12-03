@@ -1,0 +1,21 @@
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# User media, voice profiles, and generated audio (keep local & private)
+uploads/*
+!uploads/.gitkeep
+profiles/*
+!profiles/.gitkeep
+outputs/*
+!outputs/.gitkeep
+
+# OS & editor artifacts
+.DS_Store
+.env
+.env.*

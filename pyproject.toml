@@ -1,0 +1,24 @@
+[project]
+name = "voice-clone-agent"
+version = "0.1.0"
+description = "Free local Apple Silicon (MLX) voice and accent cloning agent from audio or video references."
+requires-python = ">=3.11"
+dependencies = [
+    "f5-tts-mlx",
+    "mlx-audio>=0.6.0",
+    "mlx-whisper>=0.4.0",
+    "soundfile",
+    "numpy",
+    "scipy",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "static-ffmpeg",
+    "imageio-ffmpeg",
+]
+
+[project.scripts]
+voice-agent = "voice_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["voice_agent*"]
