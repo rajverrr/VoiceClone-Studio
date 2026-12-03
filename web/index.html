@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice &amp; Accent Clone Studio (Local MLX)</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #131722;
+      --panel-2: #191f2e;
+      --border: #262e42;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-2: #22d3ee;
+      --good: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top right, #161d31 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .title h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      color: var(--accent-2);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 4px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 18px;
+    }
+    @media (max-width: 880px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .step-num {
+      font-size: 0.75rem;
+      color: var(--accent-2);
+      background: rgba(99, 102, 241, 0.16);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .dropzone {
+      border: 1.5px dashed #3b4764;
+      background: var(--panel-2);
+      border-radius: 12px;
+      padding: 20px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--accent-2);
+      background: #1d2538;
+    }
+    .dropzone input { display: none; }
+    .dropzone .main-txt { font-weight: 600; font-size: 0.95rem; }
+    .dropzone .sub-txt { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 12px 0 5px;
+    }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea {
+      resize: vertical;
+      line-height: 1.5;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.08s, opacity 0.15s;
+      text-decoration: none;
+    }
+    .btn:active { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      color: #fff;
+      width: 100%;
+      padding: 12px;
+      font-size: 0.96rem;
+    }
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: 100%;
+    }
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+      width: auto;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .check-row input { width: auto; }
+    .pill-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    audio {
+      width: 100%;
+      margin-top: 8px;
+      height: 38px;
+    }
+    .progress-wrap {
+      margin-top: 14px;
+      display: none;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.25s ease;
+    }
+    .status-txt {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .output-card {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      display: none;
+    }
+    .output-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .err-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .hint {
+      font-size: 0.77rem;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.4;
+    }
+    .profile-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">
+        <h1>Voice &amp; Accent Clone Agent <span class="badge">100% Free &bull; Local Apple MLX</span></h1>
+        <div class="subtitle">Upload your voice or video, paste your script, and generate the full speech in your exact voice and accent.</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Reference Voice / Video -->
+      <div class="card">
+        <h2>Reference Voice or Video <span class="step-num">Step 1</span></h2>
+
+        <label for="profileSelect">Use a Saved Voice Profile (optional)</label>
+        <div class="profile-row">
+          <select id="profileSelect">
+            <option value="">-- Upload a new audio/video clip --</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" id="deleteProfileBtn" style="display:none;">Delete</button>
+        </div>
+
+        <div id="uploadSection" style="margin-top: 12px;">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="mediaInput" accept="audio/*,video/*,.mp4,.mov,.mkv,.webm,.wav,.mp3,.m4a,.ogg,.flac" />
+            <div class="main-txt" id="fileLabel">Drop your Voice or Video here (or click to browse)</div>
+            <div class="sub-txt">Supports MP4, MOV, MKV, WEBM, WAV, MP3, M4A, FLAC &bull; Best clip: 6&ndash;15s clear speech</div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="startSec">Trim Start (sec, optional)</label>
+              <input type="number" id="startSec" step="0.5" min="0" placeholder="Auto best segment" />
+            </div>
+            <div>
+              <label for="endSec">Trim End (sec, optional)</label>
+              <input type="number" id="endSec" step="0.5" min="0" placeholder="Auto (~10s)" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="saveProfileName">Save as Profile Name (optional)</label>
+              <input type="text" id="saveProfileName" placeholder="e.g. Rajveer" />
+            </div>
+            <div>
+              <label for="languageSelect">Reference Language</label>
+              <select id="languageSelect">
+                <option value="auto">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" id="cleanNoise" />
+            Gentle background noise reduction (only enable if mic/room is noisy)
+          </label>
+
+          <button type="button" class="btn btn-secondary" id="prepareBtn" style="margin-top: 12px;">
+            Extract &amp; Auto-Transcribe Reference Clip
+          </button>
+          <div class="hint">Tip: You can click above to preview the extracted ~10s reference clip and verify its exact transcript, or jump straight to Generate.</div>
+        </div>
+
+        <div class="pill-box" id="refPreviewBox" style="display:none;">
+          <div style="font-size:0.82rem; font-weight:600; color:var(--accent-2);" id="refMeta">Extracted Reference Clip</div>
+          <audio id="refAudioPlayer" controls></audio>
+          <label for="refTextInput">Reference Transcript (exact words spoken &mdash; crucial for exact accent!)</label>
+          <textarea id="refTextInput" rows="3" placeholder="Auto-transcribed verbatim when generated, or click Extract above..."></textarea>
+        </div>
+      </div>
+
+      <!-- Right: Script & Generation -->
+      <div class="card">
+        <h2>Script &amp; Synthesis <span class="step-num">Step 2</span></h2>
+
+        <label for="scriptInput">Your Script (any length &mdash; paragraphs &amp; punctuation supported)</label>
+        <textarea id="scriptInput" rows="9" placeholder="Paste or type the full script you want spoken in your voice and accent..."></textarea>
+        <div class="hint" id="scriptStats">0 words &bull; 0 characters</div>
+
+        <label for="engineSelect">Cloning Engine</label>
+        <select id="engineSelect"></select>
+        <div class="hint" id="engineDesc"></div>
+
+        <div class="row-3">
+          <div>
+            <label for="speedInput">Speed</label>
+            <input type="number" id="speedInput" value="1.0" step="0.05" min="0.6" max="1.5" />
+          </div>
+          <div>
+            <label for="stepsInput">Quality Steps (F5)</label>
+            <input type="number" id="stepsInput" value="16" step="4" min="8" max="32" />
+          </div>
+          <div>
+            <label for="cfgInput">Voice Match (CFG)</label>
+            <input type="number" id="cfgInput" value="2.0" step="0.25" min="1.0" max="4.0" />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="generateBtn" style="margin-top: 16px;">
+          Generate Script in My Voice
+        </button>
+
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="status-txt" id="statusTxt">Preparing...</div>
+        </div>
+
+        <div class="err-box" id="errBox"></div>
+
+        <div class="output-card" id="outputCard">
+          <div style="font-weight:600; color:#6ee7b7; font-size:0.95rem;">Cloned Audio Ready</div>
+          <div class="hint" id="outputMeta" style="color:#a7f3d0;"></div>
+          <audio id="outAudioPlayer" controls></audio>
+          <div class="output-actions">
+            <a class="btn btn-secondary btn-sm" id="downloadWav" download>Download WAV</a>
+            <a class="btn btn-secondary btn-sm" id="downloadMp3" download style="display:none;">Download MP3</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let selectedFile = null;
+    let preparedRefPath = null;
+    let enginesList = [];
+    let profilesList = [];
+
+    async function init() {
+      const [engRes, profRes] = await Promise.all([
+        fetch("/api/engines"),
+        fetch("/api/profiles"),
+      ]);
+      enginesList = await engRes.json();
+      const engSelect = $("engineSelect");
+      engSelect.innerHTML = "";
+      for (const e of enginesList) {
+        const opt = document.createElement("option");
+        opt.value = e.id;
+        opt.textContent = e.label;
+        engSelect.appendChild(opt);
+      }
+      updateEngineDesc();
+      await refreshProfiles(await profRes.json());
+    }
+
+    function updateEngineDesc() {
+      const found = enginesList.find((e) => e.id === $("engineSelect").value);
+      $("engineDesc").textContent = found ? found.description : "";
+    }
+
+    async function refreshProfiles(preloaded) {
+      profilesList = preloaded || await (await fetch("/api/profiles")).json();
+      const sel = $("profileSelect");
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">-- Upload a new audio/video clip --</option>';
+      for (const p of profilesList) {
+        const opt = document.createElement("option");
+        opt.value = p.slug;
+        opt.textContent = `${p.name} (${p.duration_sec}s, ${p.language})`;
+        sel.appendChild(opt);
+      }
+      if (cur && profilesList.some((p) => p.slug === cur)) sel.value = cur;
+      onProfileChange();
+    }
+
+    function onProfileChange() {
+      const slug = $("profileSelect").value;
+      const prof = profilesList.find((p) => p.slug === slug);
+      $("deleteProfileBtn").style.display = prof ? "inline-flex" : "none";
+      $("uploadSection").style.display = prof ? "none" : "block";
+      if (prof) {
+        $("refPreviewBox").style.display = "block";
+        $("refAudioPlayer").src = prof.ref_wav_url;
+        $("refTextInput").value = prof.ref_text;
+        $("refMeta").textContent = `Profile: ${prof.name} (${prof.duration_sec}s, ${prof.source_kind})`;
+      } else if (!preparedRefPath) {
+        $("refPreviewBox").style.display = "none";
+      }
+    }
+
+    function setFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      preparedRefPath = null;
+      $("fileLabel").textContent = `${file.name} (${(file.size / 1048576).toFixed(2)} MB)`;
+    }
+
+    $("dropzone").addEventListener("click", () => $("mediaInput").click());
+    $("mediaInput").addEventListener("change", (e) => setFile(e.target.files[0]));
+    $("dropzone").addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").classList.add("drag"); });
+    $("dropzone").addEventListener("dragleave", () => $("dropzone").classList.remove("drag"));
+    $("dropzone").addEventListener("drop", (e) => {
+      e.preventDefault();
+      $("dropzone").classList.remove("drag");
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    $("engineSelect").addEventListener("change", updateEngineDesc);
+    $("profileSelect").addEventListener("change", onProfileChange);
+
+    $("scriptInput").addEventListener("input", () => {
+      const txt = $("scriptInput").value.trim();
+      const words = txt ? txt.split(/\s+/).length : 0;
+      $("scriptStats").textContent = `${words} words • ${txt.length} characters`;
+    });
+
+    $("deleteProfileBtn").addEventListener("click", async () => {
+      const slug = $("profileSelect").value;
+      if (!slug) return;
+      await fetch(`/api/profiles/${slug}`, { method: "DELETE" });
+      $("profileSelect").value = "";
+      await refreshProfiles();
+    });
+
+    $("prepareBtn").addEventListener("click", async () => {
+      $("errBox").style.display = "none";
+      if (!selectedFile) {
+        $("errBox").textContent = "Please upload a voice or video file first.";
+        $("errBox").style.display = "block";
+        return;
+      }
+      const btn = $("prepareBtn");
+      btn.disabled = true;
+      btn.textContent = "Extracting & transcribing...";
+      try {
+        const fd = new FormData();
+        fd.append("media", selectedFile);
+        fd.append("language", $("languageSelect").value);
+        fd.append("clean_noise", $("cleanNoise").checked ? "true" : "false");
+        if ($("saveProfileName").value.trim()) fd.append("profile_name", $("saveProfileName").value.trim());
+        if ($("startSec").value) fd.append("start_sec", $("startSec").value);
+        if ($("endSec").value) fd.append("end_sec", $("endSec").value);
+
+        const res = await fetch("/api/prepare-reference", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed preparing reference.");
+
+        preparedRefPath = data.ref_wav_path;
+        $("refPreviewBox").style.display = "block";
+        $("refAudioPlayer").src = data.ref_wav_url + "?t=" + Date.now();
+        $("refTextInput").value = data.ref_text;
+        $("refMeta").textContent = `Extracted ${data.duration_sec}s clip from ${data.source_kind} (${data.language})`;
+        if (data.profile_slug) {
+          await refreshProfiles();
+          $("profileSelect").value = data.profile_slug;
+          onProfileChange();
+        }
+      } catch (err) {
+        $("errBox").textContent = err.message;
+        $("errBox").style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Extract & Auto-Transcribe Reference Clip";
+      }
+    });
+
+    $("generateBtn").addEventListener("click", async () => {
+      $("errBox").style.display = "none";
+      $("outputCard").style.display = "none";
+
+      const script = $("scriptInput").value.trim();
+      const profileSlug = $("profileSelect").value;
+      if (!script) {
+        $("errBox").textContent = "Please enter the script you want generated.";
+        $("errBox").style.display = "block";
+        return;
+      }
+      if (!profileSlug && !selectedFile && !preparedRefPath) {
+        $("errBox").textContent = "Please upload a voice/video reference or select a saved profile.";
+        $("errBox").style.display = "block";
+        return;
+      }
+
+      const genBtn = $("generateBtn");
+      genBtn.disabled = true;
+      $("progressWrap").style.display = "block";
+      $("progressFill").style.width = "5%";
+      $("statusTxt").textContent = "Submitting job...";
+
+      try {
+        const fd = new FormData();
+        fd.append("script", script);
+        fd.append("engine", $("engineSelect").value);
+        fd.append("language", $("languageSelect").value);
+        fd.append("speed", $("speedInput").value || "1.0");
+        fd.append("steps", $("stepsInput").value || "16");
+        fd.append("cfg_strength", $("cfgInput").value || "2.0");
+        fd.append("clean_noise", $("cleanNoise").checked ? "true" : "false");
+        if ($("refTextInput").value.trim()) fd.append("ref_text", $("refTextInput").value.trim());
+        if (profileSlug) {
+          fd.append("profile_slug", profileSlug);
+        } else {
+          if (preparedRefPath) fd.append("prepared_ref_path", preparedRefPath);
+          else if (selectedFile) fd.append("media", selectedFile);
+          if ($("saveProfileName").value.trim()) fd.append("save_profile_name", $("saveProfileName").value.trim());
+          if ($("startSec").value) fd.append("start_sec", $("startSec").value);
+          if ($("endSec").value) fd.append("end_sec", $("endSec").value);
+        }
+
+        const startRes = await fetch("/api/clone", { method: "POST", body: fd });
+        const startData = await startRes.json();
+        if (!startRes.ok) throw new Error(startData.detail || "Failed starting clone job.");
+
+        const jobId = startData.job_id;
+        while (true) {
+          await new Promise((r) => setTimeout(r, 900));
+          const jobRes = await fetch(`/api/jobs/${jobId}`);
+          const job = await jobRes.json();
+          $("progressFill").style.width = `${Math.max(4, Math.round((job.progress || 0) * 100))}%`;
+          $("statusTxt").textContent = job.message || "Working...";
+
+          if (job.status === "completed") {
+            const r = job.result;
+            $("refPreviewBox").style.display = "block";
+            if (!$("refAudioPlayer").src) $("refAudioPlayer").src = r.ref_wav_url;
+            if (!$("refTextInput").value.trim()) $("refTextInput").value = r.ref_text;
+
+            $("outputCard").style.display = "block";
+            $("outputMeta").textContent = `${r.duration_sec}s audio generated in ${r.elapsed_sec}s • ${r.chunks_count} chunk(s) • Engine: ${r.engine}`;
+            $("outAudioPlayer").src = r.output_wav_url + "?t=" + Date.now();
+            $("downloadWav").href = r.output_wav_url;
+            if (r.output_mp3_url) {
+              $("downloadMp3").href = r.output_mp3_url;
+              $("downloadMp3").style.display = "inline-flex";
+            } else {
+              $("downloadMp3").style.display = "none";
+            }
+            if (r.profile_slug) await refreshProfiles();
+            break;
+          }
+          if (job.status === "failed") {
+            throw new Error(job.error || "Voice cloning failed.");
+          }
+        }
+      } catch (err) {
+        $("errBox").textContent = err.message;
+        $("errBox").style.display = "block";
+      } finally {
+        genBtn.disabled = false;
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
