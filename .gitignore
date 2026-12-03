@@ -28,3 +28,4 @@ web-saas/dist/
 web-saas/.env
 web-saas/.env.*
 !web-saas/.env.example
+supabase/.temp/
