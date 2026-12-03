@@ -5,26 +5,27 @@ Everything runs across four free/pay-as-you-go cloud tiers—your Mac is never u
 ## 1. Supabase (Auth, Postgres Credit Ledger & Private Storage — $0/mo)
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor** and run [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql).
-3. Install Supabase CLI (`brew install supabase/tap/supabase`), link your project, and deploy the 4 Edge Functions:
+3. Link your project using `npx supabase` (no Homebrew install needed) and deploy the 4 Edge Functions:
    ```bash
-   supabase login
-   supabase link --project-ref YOUR_PROJECT_REF
-   supabase functions deploy create-razorpay-order
-   supabase functions deploy verify-razorpay-payment
-   supabase functions deploy start-clone-job
-   supabase functions deploy modal-webhook --no-verify-jwt
+   cd ~/voice
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase functions deploy create-razorpay-order
+   npx supabase functions deploy verify-razorpay-payment
+   npx supabase functions deploy start-clone-job
+   npx supabase functions deploy modal-webhook --no-verify-jwt
    ```
 
 ## 2. Modal Serverless GPU Worker ($0/mo + $30/mo Free Credits)
 1. Create an account at [modal.com](https://modal.com) (Starter plan includes $30/mo free compute credits and scales to 0 GPUs when idle).
-2. Generate two random secrets (`openssl rand -hex 32`) for `WORKER_AUTH_TOKEN` and `WORKER_WEBHOOK_SECRET`, then create the Modal secret and deploy:
+2. Generate two random secrets (`openssl rand -hex 32`) for `WORKER_AUTH_TOKEN` and `WORKER_WEBHOOK_SECRET`, then create the Modal secret and deploy (`.venv/bin/modal` is already installed):
    ```bash
-   pip install modal
-   modal setup
-   modal secret create voiceclone-secrets \
+   cd ~/voice
+   .venv/bin/modal setup
+   .venv/bin/modal secret create voiceclone-secrets \
      WORKER_AUTH_TOKEN=YOUR_RANDOM_AUTH_TOKEN \
      WORKER_WEBHOOK_SECRET=YOUR_RANDOM_WEBHOOK_SECRET
-   modal deploy cloud_worker/modal_app.py
+   .venv/bin/modal deploy cloud_worker/modal_app.py
    ```
 3. Copy the printed `enqueue_job` HTTPS URL (`https://...modal.run`).
 
@@ -32,7 +33,7 @@ Everything runs across four free/pay-as-you-go cloud tiers—your Mac is never u
 1. Create a [Razorpay](https://razorpay.com) account (use Test Mode keys first, then switch to Live keys after KYC).
 2. Set Edge Function secrets in Supabase:
    ```bash
-   supabase secrets set \
+   npx supabase secrets set \
      RAZORPAY_KEY_ID=rzp_test_xxxxx \
      RAZORPAY_KEY_SECRET=xxxxx \
      MODAL_WORKER_URL=https://YOUR_MODAL_ENQUEUE_URL.modal.run \
