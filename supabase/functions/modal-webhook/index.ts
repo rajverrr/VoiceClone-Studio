@@ -85,10 +85,12 @@ Deno.serve(async (req) => {
       .eq("id", jobId);
   } else {
     // Full refund on failure
-    await adminClient.rpc("rpc_adjust_credits", {
-      p_user_id: job.user_id,
-      p_delta_seconds: job.credits_reserved,
-    });
+    if (job.credits_reserved > 0) {
+      await adminClient.rpc("rpc_adjust_credits", {
+        p_user_id: job.user_id,
+        p_delta_seconds: job.credits_reserved,
+      });
+    }
     await adminClient
       .from("clone_jobs")
       .update({
@@ -101,14 +103,14 @@ Deno.serve(async (req) => {
   }
 
   // Delete one-off temporary uploads not linked to a saved voice_profile to stay under 1 GB free tier
-  const { count } = await adminClient
+  const { count, error: profileLookupError } = await adminClient
     .from("voice_profiles")
     .select("id", { count: "exact", head: true })
     .eq("user_id", job.user_id)
     .eq("ref_storage_path", job.ref_storage_path);
 
-  if (!count || count === 0) {
-    await adminClient.storage.from("voice-uploads").remove([job.ref_storage_path]);
+  if (!profileLookupError && count === 0) {
+    await adminClient.storage.from("voice-uploads").remove([job.ref_storage_path, ...(job.additional_ref_paths ?? [])]);
   }
 
   return new Response(JSON.stringify({ ok: true }), {

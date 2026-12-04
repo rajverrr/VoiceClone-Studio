@@ -212,6 +212,7 @@ def _prepare_reference_wav(
     output_wav: Path,
     start_sec: Optional[float],
     end_sec: Optional[float],
+    max_reference_seconds: int = 10,
 ) -> float:
     import numpy as np
     import soundfile as sf
@@ -252,8 +253,8 @@ def _prepare_reference_wav(
     else:
         trimmed, _, _ = _trim_silence(audio, sr)
         t_dur = len(trimmed) / sr
-        if t_dur > 12.0:
-            win = int(10.0 * sr)
+        if t_dur > max_reference_seconds + 2:
+            win = int(max_reference_seconds * sr)
             step = int(0.5 * sr)
             fl = int(0.02 * sr)
             peak_all = float(np.max(np.abs(trimmed))) + 1e-9
@@ -373,12 +374,14 @@ def _execute_job(
 ) -> dict:
     """Shared download, audio conditioning, synthesis, mastering, upload, and webhook pipeline."""
     import httpx
+    import numpy as np
     import soundfile as sf
 
     job_id = payload["job_id"]
     script = payload["script"]
-    ref_download_url = payload["ref_download_url"]
-    ref_ext = payload.get("ref_ext", ".mp4")
+    sources = payload.get("references") or [
+        {"url": payload["ref_download_url"], "ext": payload.get("ref_ext", ".mp4")}
+    ]
     ref_text_override = (payload.get("ref_text") or "").strip()
     start_sec = payload.get("start_sec")
     end_sec = payload.get("end_sec")
@@ -391,16 +394,46 @@ def _execute_job(
         started = time.monotonic()
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
-            raw_media = td_path / f"input{ref_ext}"
-            with httpx.stream("GET", ref_download_url, timeout=120.0) as r:
-                r.raise_for_status()
-                with raw_media.open("wb") as f:
-                    for chunk in r.iter_bytes():
-                        f.write(chunk)
+            if len(sources) > 4:
+                raise ValueError("Select at most four reference files.")
+
+            source_files = []
+            for index, source in enumerate(sources):
+                extension = str(source.get("ext", ""))
+                if not re.fullmatch(r"\.[a-zA-Z0-9]+", extension):
+                    extension = ".mp4"
+                raw_media = td_path / f"input_{index}{extension}"
+                with httpx.stream("GET", source["url"], timeout=120.0) as response:
+                    response.raise_for_status()
+                    with raw_media.open("wb") as media_file:
+                        for block in response.iter_bytes():
+                            media_file.write(block)
+                source_files.append(raw_media)
 
             downloaded = time.monotonic()
             ref_wav = td_path / "reference_24k.wav"
-            _prepare_reference_wav(raw_media, ref_wav, start_sec, end_sec)
+            if len(source_files) == 1:
+                _prepare_reference_wav(source_files[0], ref_wav, start_sec, end_sec)
+            else:
+                reference_limit = 6 if engine_name == "chatterbox" else 16
+                samples_per_clip = reference_limit * TARGET_SR // len(source_files)
+                clips = []
+                for index, source_file in enumerate(source_files):
+                    part = td_path / f"reference_{index}.wav"
+                    try:
+                        _prepare_reference_wav(
+                            source_file, part, None, None,
+                            max_reference_seconds=max(2, reference_limit // len(source_files)),
+                        )
+                    except (ValueError, subprocess.CalledProcessError) as exc:
+                        raise ValueError(f"Reference file {index + 1} needs clear, audible speech.") from exc
+                    audio, _ = sf.read(part, dtype="float32")
+                    clip = audio[:samples_per_clip]
+                    fade = min(120, len(clip) // 2)
+                    clip[:fade] *= np.linspace(0, 1, fade)
+                    clip[-fade:] *= np.linspace(1, 0, fade)
+                    clips.append(clip)
+                sf.write(ref_wav, np.concatenate(clips), TARGET_SR, subtype="PCM_16")
 
             chunks = _chunk_script(script, max_chars=max_chars)
             if not chunks:

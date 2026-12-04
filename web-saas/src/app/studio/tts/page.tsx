@@ -38,6 +38,7 @@ export default function TextToSpeechPage() {
     voices,
     jobs,
     creditsSeconds,
+    unlimitedGeneration,
     signedAudioUrls,
     draftTitle,
     setDraftTitle,
@@ -100,7 +101,9 @@ export default function TextToSpeechPage() {
 
   const words = countWords(draftScript);
   const estSeconds = estimateScriptSeconds(draftScript);
-  const effectiveEngine = resolveEffectiveEngine(draftEngine, draftLanguage);
+  const effectiveEngine = draftEngine === "auto" && selectedVoice?.additional_ref_paths?.length
+    ? "qwen3_tts"
+    : resolveEffectiveEngine(draftEngine, draftLanguage);
   const completedJobs = jobs.filter((j) => j.status === "completed");
   const latestJob = completedJobs[0] || null;
   const latestUrls = latestJob ? signedAudioUrls[latestJob.id] : undefined;
@@ -138,7 +141,7 @@ export default function TextToSpeechPage() {
       setErrorMsg("Enter a script before generating.");
       return;
     }
-    if (estSeconds > creditsSeconds) {
+    if (!unlimitedGeneration && estSeconds > creditsSeconds) {
       setErrorMsg(
         `This script needs ~${formatSeconds(estSeconds)} credit, while you have ${formatSeconds(creditsSeconds)}.`,
       );

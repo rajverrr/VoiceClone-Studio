@@ -22,6 +22,9 @@ export interface VoiceProfileRow {
   id: string;
   name: string;
   ref_storage_path: string;
+  additional_ref_paths?: string[];
+  ref_start_sec?: number | null;
+  ref_end_sec?: number | null;
   ref_text: string;
   consent_attested: boolean;
   created_at: string;

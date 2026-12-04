@@ -39,6 +39,7 @@ export function Topbar({ onOpenMobileNav }: TopbarProps) {
   const {
     session,
     creditsSeconds,
+    unlimitedGeneration,
     realtimeLive,
     notifications,
     unreadCount,
@@ -156,20 +157,21 @@ export function Topbar({ onOpenMobileNav }: TopbarProps) {
           {/* Credits Pill */}
           <button
             type="button"
-            onClick={() => setPricingOpen(true)}
+            onClick={() => { if (!unlimitedGeneration) setPricingOpen(true); }}
+            disabled={unlimitedGeneration}
             title={realtimeLive ? "Realtime sync active" : "Polling sync"}
             className="flex items-center gap-2 rounded-xl border border-[var(--border-light)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[#FF4800]/60"
           >
             <Zap className="h-3.5 w-3.5 text-[#FF4800]" aria-hidden="true" />
             <span className="font-mono text-[11px] font-semibold tabular-nums">
-              {formatSeconds(creditsSeconds)} left
+              {unlimitedGeneration ? "Unlimited generation" : `${formatSeconds(creditsSeconds)} left`}
             </span>
-            <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-[var(--bg-secondary)] xl:block">
+            {!unlimitedGeneration && <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-[var(--bg-secondary)] xl:block">
               <span
                 style={{ width: `${creditPct}%` }}
                 className="block h-full rounded-full bg-[#FF4800]"
               />
-            </span>
+            </span>}
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 realtimeLive ? "bg-[#27865A]" : "bg-[var(--text-secondary)]"

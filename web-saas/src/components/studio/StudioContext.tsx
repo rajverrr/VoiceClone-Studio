@@ -75,6 +75,7 @@ interface StudioContextValue {
   authChecked: boolean;
   profile: UserProfileRow | null;
   creditsSeconds: number;
+  unlimitedGeneration: boolean;
   setCreditsSeconds: (val: number) => void;
   voices: VoiceProfileRow[];
   jobs: CloneJobRow[];
@@ -157,7 +158,7 @@ interface StudioContextValue {
     exaggeration?: number;
     cfgWeight?: number;
     voiceId?: string;
-    mediaFile?: File | null;
+    mediaFiles?: File[];
     saveVoiceName?: string;
     refText?: string;
     startSec?: string;
@@ -621,7 +622,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         showToast(error.message, "error");
         return false;
       }
-      await client.storage.from("voice-uploads").remove([voice.ref_storage_path]);
+      await client.storage.from("voice-uploads").remove([voice.ref_storage_path, ...(voice.additional_ref_paths ?? [])]);
       if (draftVoiceId === voice.id) setDraftVoiceId("");
       showToast(`Deleted "${voice.name}".`);
       await refreshData();
@@ -681,7 +682,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       exaggeration?: number;
       cfgWeight?: number;
       voiceId?: string;
-      mediaFile?: File | null;
+      mediaFiles?: File[];
       saveVoiceName?: string;
       refText?: string;
       startSec?: string;
@@ -696,53 +697,71 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       if (!params.script.trim()) {
         throw new Error("Please enter a narration script.");
       }
-      if (!params.voiceId && !params.mediaFile) {
+      const files = params.mediaFiles ?? [];
+      if (!params.voiceId && files.length === 0) {
         throw new Error("Upload an audio/video clip, record with your mic, or pick a saved voice.");
       }
 
-      let refStoragePath = "";
+      let refPaths: string[] = [];
       let activeRefText = (params.refText || "").trim();
+      let startSec = params.startSec ? Number(params.startSec) : null;
+      let endSec = params.endSec ? Number(params.endSec) : null;
 
       if (params.voiceId) {
-        const found = voices.find((v) => v.id === params.voiceId);
+        const found = voices.find((voice) => voice.id === params.voiceId);
         if (!found) throw new Error("Selected voice profile not found.");
-        refStoragePath = found.ref_storage_path;
+        refPaths = [found.ref_storage_path, ...(found.additional_ref_paths ?? [])];
         if (!activeRefText && found.ref_text) activeRefText = found.ref_text;
-      } else if (params.mediaFile) {
-        if (params.mediaFile.size > 100 * 1024 * 1024) {
-          throw new Error("File exceeds the 100 MB upload limit. Trim your clip to 10–30s first.");
+        startSec = found.ref_start_sec ?? null;
+        endSec = found.ref_end_sec ?? null;
+      } else {
+        if (files.length > 4 || files.reduce((total, file) => total + file.size, 0) > 100 * 1024 * 1024) {
+          throw new Error("Select up to four reference files totaling 100 MB or less.");
         }
-        const safeName = params.mediaFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        refStoragePath = `${session.user.id}/${Date.now()}_${safeName}`;
-        const { error: upErr } = await client.storage
-          .from("voice-uploads")
-          .upload(refStoragePath, params.mediaFile, { upsert: false });
-        if (upErr) throw new Error(upErr.message);
 
-        if (params.saveVoiceName?.trim()) {
-          const { error: profErr } = await client.from("voice_profiles").insert({
-            user_id: session.user.id,
-            name: params.saveVoiceName.trim(),
-            ref_storage_path: refStoragePath,
-            ref_text: activeRefText,
-            consent_attested: true,
-          });
-          if (profErr) throw new Error(profErr.message);
+        const storage = client.storage.from("voice-uploads");
+        const uploadId = crypto.randomUUID();
+        try {
+          for (const [index, file] of files.entries()) {
+            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+            const path = `${session.user.id}/${uploadId}_${index}_${safeName}`;
+            const { error } = await storage.upload(path, file, { upsert: false });
+            if (error) throw new Error(error.message);
+            refPaths.push(path);
+          }
+
+          if (params.saveVoiceName?.trim()) {
+            const { error } = await client.from("voice_profiles").insert({
+              user_id: session.user.id,
+              name: params.saveVoiceName.trim(),
+              ref_storage_path: refPaths[0],
+              ...(refPaths.length > 1 ? { additional_ref_paths: refPaths.slice(1) } : {}),
+              ...(startSec !== null ? { ref_start_sec: startSec } : {}),
+              ...(endSec !== null ? { ref_end_sec: endSec } : {}),
+              ref_text: activeRefText,
+              consent_attested: true,
+            });
+            if (error) throw new Error(error.message);
+          }
+        } catch (error) {
+          if (refPaths.length > 0) await storage.remove(refPaths);
+          throw error;
         }
       }
 
       const { data, error: fnErr } = await client.functions.invoke("start-clone-job", {
         body: {
           script: params.script.trim(),
-          ref_storage_path: refStoragePath,
+          ref_storage_path: refPaths[0],
+          ...(refPaths.length > 1 ? { ref_storage_paths: refPaths } : {}),
           ref_text: activeRefText || null,
           language: params.language,
           engine: params.engine || "auto",
           exaggeration: typeof params.exaggeration === "number" ? params.exaggeration : null,
           cfg_weight: typeof params.cfgWeight === "number" ? params.cfgWeight : null,
           consent_attested: true,
-          start_sec: params.startSec ? Number(params.startSec) : null,
-          end_sec: params.endSec ? Number(params.endSec) : null,
+          start_sec: startSec,
+          end_sec: endSec,
         },
       });
 
@@ -804,6 +823,8 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         authChecked,
         profile,
         creditsSeconds,
+        unlimitedGeneration: Boolean(session?.user.email_confirmed_at && session.user.email) &&
+          session?.user.email?.toLowerCase() === session?.user.app_metadata.unlimited_generation_email,
         setCreditsSeconds,
         voices,
         jobs,

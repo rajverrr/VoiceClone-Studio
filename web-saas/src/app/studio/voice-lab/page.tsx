@@ -38,6 +38,7 @@ export default function VoiceLabPage() {
     voices,
     jobs,
     creditsSeconds,
+    unlimitedGeneration,
     signedAudioUrls,
     refSignedUrls,
     draftScript,
@@ -61,7 +62,8 @@ export default function VoiceLabPage() {
 
   const [sourceMode, setSourceMode] = useState<SourceMode>("upload");
   const [dragActive, setDragActive] = useState(false);
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaFiles, setMediaFiles] = useState<File[]>([]);
+  const mediaFile = mediaFiles.length === 1 ? mediaFiles[0] : null;
   const [saveVoiceName, setSaveVoiceName] = useState("");
   const [startSec, setStartSec] = useState("");
   const [endSec, setEndSec] = useState("");
@@ -78,11 +80,15 @@ export default function VoiceLabPage() {
   const words = countWords(draftScript);
   const estSeconds = estimateScriptSeconds(draftScript);
   const estChunks = estimateScriptChunks(draftScript);
-  const enoughCredits = estSeconds === 0 || creditsSeconds >= estSeconds;
-  const hasSource = sourceMode === "saved" ? Boolean(draftVoiceId) : Boolean(mediaFile);
+  const enoughCredits = unlimitedGeneration || estSeconds === 0 || creditsSeconds >= estSeconds;
+  const hasSource = sourceMode === "saved" ? Boolean(draftVoiceId) : mediaFiles.length > 0;
   const canGenerate = hasSource && words > 0 && consentAttested && !submitting;
 
-  const effectiveEngine = resolveEffectiveEngine(draftEngine, draftLanguage);
+  const selectedVoice = sourceMode === "saved" ? voices.find((voice) => voice.id === draftVoiceId) : undefined;
+  const multipleReferences = mediaFiles.length > 1 || Boolean(selectedVoice?.additional_ref_paths?.length);
+  const effectiveEngine = draftEngine === "auto" && multipleReferences
+    ? "qwen3_tts"
+    : resolveEffectiveEngine(draftEngine, draftLanguage);
   const selectedEngineMeta = VOICE_ENGINES.find((e) => e.id === draftEngine) || VOICE_ENGINES[0];
 
   const currentJob = activeJobId
@@ -93,7 +99,7 @@ export default function VoiceLabPage() {
 
   const handleGenerate = useCallback(async () => {
     setErrorMsg(null);
-    if (estSeconds > creditsSeconds) {
+    if (!unlimitedGeneration && estSeconds > creditsSeconds) {
       setErrorMsg(
         `This script needs ~${formatSeconds(estSeconds)} credit, while you have ${formatSeconds(creditsSeconds)}.`,
       );
@@ -110,9 +116,9 @@ export default function VoiceLabPage() {
         exaggeration: effectiveEngine === "chatterbox" ? draftExaggeration : undefined,
         cfgWeight: effectiveEngine === "chatterbox" ? draftCfgWeight : undefined,
         voiceId: sourceMode === "saved" ? draftVoiceId : undefined,
-        mediaFile: sourceMode !== "saved" ? mediaFile : null,
+        mediaFiles: sourceMode !== "saved" ? mediaFiles : undefined,
         saveVoiceName: sourceMode !== "saved" ? saveVoiceName : undefined,
-        refText,
+        refText: multipleReferences ? undefined : refText,
         startSec: sourceMode !== "saved" ? startSec : undefined,
         endSec: sourceMode !== "saved" ? endSec : undefined,
         consentAttested,
@@ -120,7 +126,7 @@ export default function VoiceLabPage() {
       if (id) {
         setActiveJobId(id);
         if (sourceMode !== "saved") {
-          setMediaFile(null);
+          setMediaFiles([]);
           setSaveVoiceName("");
           setRefText("");
         }
@@ -133,6 +139,7 @@ export default function VoiceLabPage() {
   }, [
     estSeconds,
     creditsSeconds,
+    unlimitedGeneration,
     setPricingOpen,
     startGeneration,
     draftScript,
@@ -143,9 +150,10 @@ export default function VoiceLabPage() {
     draftCfgWeight,
     sourceMode,
     draftVoiceId,
-    mediaFile,
+    mediaFiles,
     saveVoiceName,
     refText,
+    multipleReferences,
     startSec,
     endSec,
     consentAttested,
@@ -162,8 +170,13 @@ export default function VoiceLabPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [canGenerate, handleGenerate]);
 
-  function setReferenceFile(file: File | null) {
-    setMediaFile(file);
+  function setReferenceFiles(files: File[]) {
+    if (files.length > 4 || files.reduce((total, file) => total + file.size, 0) > 100 * 1024 * 1024) {
+      setErrorMsg("Select up to four reference files totaling 100 MB or less.");
+      return;
+    }
+    setErrorMsg(null);
+    setMediaFiles(files);
     setDraftVoiceId("");
     setStartSec("");
     setEndSec("");
@@ -230,7 +243,7 @@ export default function VoiceLabPage() {
                       type="button"
                       onClick={() => {
                         if (sourceMode === tab.id) return;
-                        setReferenceFile(null);
+                        setReferenceFiles([]);
                         setSourceMode(tab.id);
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
@@ -267,8 +280,7 @@ export default function VoiceLabPage() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setDragActive(false);
-                    const file = e.dataTransfer.files?.[0] || null;
-                    if (file) setReferenceFile(file);
+                    if (e.dataTransfer.files.length) setReferenceFiles(Array.from(e.dataTransfer.files));
                   }}
                   className={`cursor-pointer rounded-2xl border border-dashed p-8 text-center transition-colors ${
                     dragActive
@@ -279,11 +291,12 @@ export default function VoiceLabPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
+                    multiple
                     accept="audio/*,video/*"
                     className="hidden"
                     onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      if (file) setReferenceFile(file);
+                      if (e.target.files?.length) setReferenceFiles(Array.from(e.target.files));
+                      e.target.value = "";
                     }}
                   />
                   <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[#FF4800] shadow-xs ring-1 ring-[var(--border-light)]">
@@ -292,13 +305,30 @@ export default function VoiceLabPage() {
                   <div className="mt-3 truncate text-sm font-semibold">
                     {mediaFile
                       ? `${mediaFile.name} (${(mediaFile.size / 1048576).toFixed(1)} MB)`
-                      : "Drop audio or video clip here"}
+                      : mediaFiles.length > 1 ? `${mediaFiles.length} reference files selected` : "Drop audio or video clips here"}
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    MP4, MOV, WAV, MP3, M4A · 8–15s clear speech · max 100 MB
+                    Up to 4 audio or video files of the same speaker · 100 MB total
                   </p>
                 </div>
 
+                {mediaFiles.length > 1 && (
+                  <ul aria-label="Selected reference files" className="space-y-2 text-xs">
+                    {mediaFiles.map((file, index) => (
+                      <li key={`${index}-${file.name}`} className="flex justify-between gap-3">
+                        <span className="truncate">{file.name}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${file.name}`}
+                          className="font-medium text-[#FF4800] hover:underline"
+                          onClick={() => setReferenceFiles(mediaFiles.filter((_, item) => item !== index))}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {mediaFile && (
                   <div className="space-y-2">
                     <ReferenceTrimPreview
@@ -316,7 +346,7 @@ export default function VoiceLabPage() {
                     />
                     <button
                       type="button"
-                      onClick={() => setReferenceFile(null)}
+                      onClick={() => setReferenceFiles([])}
                       className="text-xs font-medium text-[#FF4800] hover:underline"
                     >
                       Replace or remove file
@@ -327,7 +357,7 @@ export default function VoiceLabPage() {
             )}
 
             {sourceMode === "record" && (
-              <VoiceRecorder onClipReady={setReferenceFile} />
+              <VoiceRecorder onClipReady={(file) => setReferenceFiles([file])} />
             )}
 
             {sourceMode === "saved" && (
@@ -456,7 +486,7 @@ export default function VoiceLabPage() {
                       />
                     </div>
                   )}
-                  <div className={sourceMode === "saved" ? "sm:col-span-2" : ""}>
+                  {!multipleReferences && <div className={sourceMode === "saved" ? "sm:col-span-2" : ""}>
                     <label htmlFor="vl-ref-text" className="mb-1 block text-xs text-[var(--text-secondary)]">
                       Manual Reference Transcript (optional)
                     </label>
@@ -472,7 +502,7 @@ export default function VoiceLabPage() {
                       }
                       className="w-full rounded-xl border border-[var(--border-light)] bg-[var(--bg-elevated)] px-3 py-2 text-xs"
                     />
-                  </div>
+                  </div>}
                   {effectiveEngine === "chatterbox" && (
                     <>
                       <div>
@@ -551,7 +581,7 @@ export default function VoiceLabPage() {
                     : "bg-[#D64545]/12 text-[#D64545]"
                 }`}
               >
-                {estSeconds === 0
+                {unlimitedGeneration ? "Unlimited generation" : estSeconds === 0
                   ? "Ready"
                   : enoughCredits
                     ? `~${formatSeconds(estSeconds)} est.`
