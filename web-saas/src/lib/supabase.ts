@@ -34,6 +34,9 @@ export interface CloneJobRow {
   ref_storage_path: string;
   ref_text: string | null;
   language: string;
+  engine?: string | null;
+  exaggeration?: number | null;
+  cfg_weight?: number | null;
   credits_reserved: number;
   credits_charged: number;
   output_wav_path: string | null;

@@ -4,14 +4,53 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
+from voice_agent import engines
 from voice_agent.chunker import chunk_script
 from voice_agent.media import get_ffmpeg_binary, prepare_reference_audio
 from voice_agent.server import app
+
+
+def test_silent_reference_is_rejected(tmp_path: Path) -> None:
+    source = tmp_path / "silent.wav"
+    output = tmp_path / "reference.wav"
+    sf.write(source, np.zeros(3 * 24000, dtype=np.float32), 24000)
+
+    with pytest.raises(ValueError, match="too little audible speech"):
+        prepare_reference_audio(source, output)
+
+    assert not output.exists()
+
+
+def test_qwen_batch_preserves_order_and_retries_missing_chunk(monkeypatch) -> None:
+    def batch_generate(*, texts, **options):
+        assert texts == ["First.", "Second.", "Third."]
+        assert options["ref_text"] == "Reference."
+        for idx in (2, 0):
+            yield SimpleNamespace(
+                sequence_idx=idx,
+                audio=np.array([idx + 1], dtype=np.float32),
+                sample_rate=24000,
+            )
+
+    def synthesize_one(model_id, text, ref_audio_path, ref_text, language, speed):
+        assert text == "Second."
+        return np.array([2], dtype=np.float32), 24000
+
+    monkeypatch.setattr(engines, "_load_qwen_model", lambda _: SimpleNamespace(batch_generate=batch_generate))
+    monkeypatch.setattr(engines, "_synth_qwen3_tts", synthesize_one)
+
+    audios = engines.synthesize_qwen_batch(
+        "qwen3_tts", ["First.", "Second.", "Third."], Path("reference.wav"), "Reference.", "en",
+    )
+
+    assert [audio.tolist() for audio in audios] == [[1.0], [2.0], [3.0]]
 
 
 def test_chunk_script_preserves_unpunctuated_tail_and_abbreviations() -> None:

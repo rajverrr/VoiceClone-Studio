@@ -447,8 +447,21 @@
     function setFile(file) {
       if (!file) return;
       selectedFile = file;
-      preparedRefPath = null;
+      resetReferencePreview();
+      $("startSec").value = "";
+      $("endSec").value = "";
       $("fileLabel").textContent = `${file.name} (${(file.size / 1048576).toFixed(2)} MB)`;
+    }
+
+    function resetReferencePreview() {
+      preparedRefPath = null;
+      $("refTextInput").value = "";
+      $("refAudioPlayer").pause();
+      $("refPreviewBox").style.display = "none";
+    }
+
+    for (const id of ["startSec", "endSec", "cleanNoise"]) {
+      $(id).addEventListener("change", resetReferencePreview);
     }
 
     $("dropzone").addEventListener("click", () => $("mediaInput").click());
@@ -462,7 +475,10 @@
     });
 
     $("engineSelect").addEventListener("change", updateEngineDesc);
-    $("profileSelect").addEventListener("change", onProfileChange);
+    $("profileSelect").addEventListener("change", () => {
+      resetReferencePreview();
+      onProfileChange();
+    });
 
     $("scriptInput").addEventListener("input", () => {
       const txt = $("scriptInput").value.trim();
@@ -491,7 +507,6 @@
       try {
         const fd = new FormData();
         fd.append("media", selectedFile);
-        fd.append("language", $("languageSelect").value);
         fd.append("clean_noise", $("cleanNoise").checked ? "true" : "false");
         if ($("saveProfileName").value.trim()) fd.append("profile_name", $("saveProfileName").value.trim());
         if ($("startSec").value) fd.append("start_sec", $("startSec").value);
@@ -559,8 +574,8 @@
           if (preparedRefPath) fd.append("prepared_ref_path", preparedRefPath);
           else if (selectedFile) fd.append("media", selectedFile);
           if ($("saveProfileName").value.trim()) fd.append("save_profile_name", $("saveProfileName").value.trim());
-          if ($("startSec").value) fd.append("start_sec", $("startSec").value);
-          if ($("endSec").value) fd.append("end_sec", $("endSec").value);
+          if (!preparedRefPath && $("startSec").value) fd.append("start_sec", $("startSec").value);
+          if (!preparedRefPath && $("endSec").value) fd.append("end_sec", $("endSec").value);
         }
 
         const startRes = await fetch("/api/clone", { method: "POST", body: fd });

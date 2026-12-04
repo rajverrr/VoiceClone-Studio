@@ -3,14 +3,19 @@ project_id = "voiceclone-studio"
 [api]
 enabled = true
 port = 54321
-schemas = ["public", "storage"]
-extra_search_path = ["public"]
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["https://*.pages.dev"]
+site_url = "https://voiceclone-studio-one.vercel.app"
+additional_redirect_urls = [
+  "https://voiceclone-studio-one.vercel.app/**",
+  "https://*.vercel.app/**",
+  "https://voiceclone-studio.in/**",
+  "http://localhost:3000/**",
+]
 
 [functions.create-razorpay-order]
 verify_jwt = true

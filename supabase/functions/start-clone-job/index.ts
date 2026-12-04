@@ -18,6 +18,27 @@ Deno.serve(async (req) => {
     const refStoragePath = String(body.ref_storage_path || "").trim();
     const refText = body.ref_text ? String(body.ref_text).trim() : null;
     const language = String(body.language || "English");
+    const rawEngine = String(body.engine || "auto").trim().toLowerCase();
+    let engine: "chatterbox" | "qwen3_tts";
+    if (rawEngine === "auto" || rawEngine === "") {
+      engine = language.toLowerCase() === "english" ? "chatterbox" : "qwen3_tts";
+    } else if (rawEngine === "chatterbox" || rawEngine === "qwen3_tts") {
+      engine = rawEngine;
+    } else {
+      return jsonResponse({ error: `Unsupported synthesis engine '${rawEngine}'.` }, 400);
+    }
+
+    const rawExag = body.exaggeration;
+    const exaggeration =
+      rawExag != null && rawExag !== "" && Number.isFinite(Number(rawExag))
+        ? Math.round(Math.min(Math.max(Number(rawExag), 0.15), 1.0) * 100) / 100
+        : null;
+    const rawCfg = body.cfg_weight;
+    const cfgWeight =
+      rawCfg != null && rawCfg !== "" && Number.isFinite(Number(rawCfg))
+        ? Math.round(Math.min(Math.max(Number(rawCfg), 0.2), 0.9) * 100) / 100
+        : null;
+
     const consentAttested = Boolean(body.consent_attested);
     const startSec = body.start_sec != null && body.start_sec !== "" ? Number(body.start_sec) : null;
     const endSec = body.end_sec != null && body.end_sec !== "" ? Number(body.end_sec) : null;
@@ -51,7 +72,7 @@ Deno.serve(async (req) => {
     const wavPath = `${user.id}/${jobId}.wav`;
     const mp3Path = `${user.id}/${jobId}.mp3`;
 
-    const { error: insertErr } = await adminClient.from("clone_jobs").insert({
+    const baseJobRow = {
       id: jobId,
       user_id: user.id,
       status: "queued",
@@ -63,7 +84,18 @@ Deno.serve(async (req) => {
       consent_attested: true,
       output_wav_path: wavPath,
       output_mp3_path: mp3Path,
+    };
+
+    let { error: insertErr } = await adminClient.from("clone_jobs").insert({
+      ...baseJobRow,
+      engine,
+      exaggeration,
+      cfg_weight: cfgWeight,
     });
+
+    if (insertErr && /engine|exaggeration|cfg_weight/i.test(insertErr.message)) {
+      ({ error: insertErr } = await adminClient.from("clone_jobs").insert(baseJobRow));
+    }
 
     if (insertErr) {
       await adminClient.rpc("rpc_adjust_credits", { p_user_id: user.id, p_delta_seconds: reservedSeconds });
@@ -105,6 +137,9 @@ Deno.serve(async (req) => {
         ref_ext: extMatch ? extMatch[0].toLowerCase() : ".mp4",
         ref_text: refText,
         language,
+        engine,
+        exaggeration,
+        cfg_weight: cfgWeight,
         start_sec: startSec,
         end_sec: endSec,
         wav_upload_url: wavUpRes.data.signedUrl,
@@ -121,7 +156,7 @@ Deno.serve(async (req) => {
     }
 
     await adminClient.from("clone_jobs").update({ status: "processing" }).eq("id", jobId);
-    return jsonResponse({ job_id: jobId, status: "processing", credits_reserved: reservedSeconds });
+    return jsonResponse({ job_id: jobId, status: "processing", engine, credits_reserved: reservedSeconds });
   } catch (err) {
     if (err instanceof Response) return err;
     return jsonResponse({ error: String(err) }, 500);

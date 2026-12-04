@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { SCRIPT_PRESETS } from "../../lib/packs";
+import { SCRIPT_PRESETS, type VoiceEngineId } from "../../lib/packs";
 import {
   extractFunctionError,
   supabase,
@@ -27,12 +27,16 @@ export interface StudioProject {
   title: string;
   script: string;
   language: string;
+  engine?: VoiceEngineId;
   voiceId: string;
   updatedAt: string;
 }
 
 export interface AudioPrefs {
   defaultLanguage: "English" | "Hindi" | "Auto";
+  defaultEngine: VoiceEngineId;
+  defaultExaggeration: number;
+  defaultCfgWeight: number;
   defaultVoiceId: string;
   defaultSpeed: number;
   defaultFormat: "mp3" | "wav";
@@ -88,6 +92,12 @@ interface StudioContextValue {
   setDraftScript: (v: string) => void;
   draftLanguage: string;
   setDraftLanguage: (v: string) => void;
+  draftEngine: VoiceEngineId;
+  setDraftEngine: (v: VoiceEngineId) => void;
+  draftExaggeration: number;
+  setDraftExaggeration: (v: number) => void;
+  draftCfgWeight: number;
+  setDraftCfgWeight: (v: number) => void;
   draftVoiceId: string;
   setDraftVoiceId: (v: string) => void;
 
@@ -143,6 +153,9 @@ interface StudioContextValue {
   startGeneration: (params: {
     script: string;
     language: string;
+    engine?: VoiceEngineId;
+    exaggeration?: number;
+    cfgWeight?: number;
     voiceId?: string;
     mediaFile?: File | null;
     saveVoiceName?: string;
@@ -157,6 +170,9 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 
 const DEFAULT_AUDIO_PREFS: AudioPrefs = {
   defaultLanguage: "English",
+  defaultEngine: "auto",
+  defaultExaggeration: 0.48,
+  defaultCfgWeight: 0.45,
   defaultVoiceId: "",
   defaultSpeed: 1,
   defaultFormat: "mp3",
@@ -188,6 +204,9 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [draftTitle, setDraftTitle] = useState("Untitled Script");
   const [draftScript, setDraftScript] = useState(SCRIPT_PRESETS[0].text);
   const [draftLanguage, setDraftLanguage] = useState<string>("English");
+  const [draftEngine, setDraftEngine] = useState<VoiceEngineId>("auto");
+  const [draftExaggeration, setDraftExaggeration] = useState<number>(0.48);
+  const [draftCfgWeight, setDraftCfgWeight] = useState<number>(0.45);
   const [draftVoiceId, setDraftVoiceId] = useState<string>("");
 
   // Client-persisted state
@@ -250,6 +269,19 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(savedAudio) as Partial<AudioPrefs>;
         setAudioPrefsState({ ...DEFAULT_AUDIO_PREFS, ...parsed });
         if (parsed.defaultLanguage) setDraftLanguage(parsed.defaultLanguage);
+        if (
+          parsed.defaultEngine === "auto" ||
+          parsed.defaultEngine === "chatterbox" ||
+          parsed.defaultEngine === "qwen3_tts"
+        ) {
+          setDraftEngine(parsed.defaultEngine);
+        }
+        if (typeof parsed.defaultExaggeration === "number") {
+          setDraftExaggeration(parsed.defaultExaggeration);
+        }
+        if (typeof parsed.defaultCfgWeight === "number") {
+          setDraftCfgWeight(parsed.defaultCfgWeight);
+        }
         if (parsed.defaultVoiceId) setDraftVoiceId(parsed.defaultVoiceId);
       }
       const savedNotif = localStorage.getItem("vc_notif_prefs");
@@ -471,7 +503,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === "queued" || j.status === "processing");
     if (!hasActive || !session?.user) return;
-    const t = setInterval(() => void refreshData(), 4000);
+    const t = setInterval(() => void refreshData(), 2000);
     return () => clearInterval(t);
   }, [jobs, session?.user?.id, refreshData]);
 
@@ -645,6 +677,9 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     async (params: {
       script: string;
       language: string;
+      engine?: VoiceEngineId;
+      exaggeration?: number;
+      cfgWeight?: number;
       voiceId?: string;
       mediaFile?: File | null;
       saveVoiceName?: string;
@@ -702,6 +737,9 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
           ref_storage_path: refStoragePath,
           ref_text: activeRefText || null,
           language: params.language,
+          engine: params.engine || "auto",
+          exaggeration: typeof params.exaggeration === "number" ? params.exaggeration : null,
+          cfg_weight: typeof params.cfgWeight === "number" ? params.cfgWeight : null,
           consent_attested: true,
           start_sec: params.startSec ? Number(params.startSec) : null,
           end_sec: params.endSec ? Number(params.endSec) : null,
@@ -781,6 +819,12 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         setDraftScript,
         draftLanguage,
         setDraftLanguage,
+        draftEngine,
+        setDraftEngine,
+        draftExaggeration,
+        setDraftExaggeration,
+        draftCfgWeight,
+        setDraftCfgWeight,
         draftVoiceId,
         setDraftVoiceId,
         projects,

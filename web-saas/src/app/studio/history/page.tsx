@@ -17,6 +17,7 @@ import { WaveSurferPlayer } from "@/components/WaveSurferPlayer";
 import { ConfirmationDialog } from "@/components/studio/ConfirmationDialog";
 import { EmptyState } from "@/components/studio/EmptyState";
 import { useStudio } from "@/components/studio/StudioContext";
+import { formatEngineLabel } from "@/lib/packs";
 import type { CloneJobRow } from "@/lib/supabase";
 
 type StatusFilter = "all" | "completed" | "active" | "failed";
@@ -260,6 +261,12 @@ export default function HistoryPage() {
                               <span>{new Date(job.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                               <span>&bull;</span>
                               <span>{job.language}</span>
+                              {job.engine && (
+                                <>
+                                  <span>&bull;</span>
+                                  <span>{formatEngineLabel(job.engine)}</span>
+                                </>
+                              )}
                               <span>&bull;</span>
                               <span>
                                 {job.status === "completed"

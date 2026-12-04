@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/studio/ConfirmationDialog";
 import { useStudio, type ThemeMode } from "@/components/studio/StudioContext";
-import { formatSeconds } from "@/lib/packs";
+import { VOICE_ENGINES, formatSeconds, type VoiceEngineId } from "@/lib/packs";
 import { supabase } from "@/lib/supabase";
 
 type SettingsTab =
@@ -364,6 +364,25 @@ export default function SettingsPage() {
                     <option value="English">English</option>
                     <option value="Hindi">Hindi</option>
                     <option value="Auto">Auto / Hinglish</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    Default Voice Engine
+                  </label>
+                  <select
+                    value={audioPrefs.defaultEngine}
+                    onChange={(e) =>
+                      setAudioPrefs({ defaultEngine: e.target.value as VoiceEngineId })
+                    }
+                    className="w-full rounded-xl border border-[var(--border-light)] bg-[var(--bg-primary)] px-3 py-2.5 text-sm"
+                  >
+                    {VOICE_ENGINES.map((eng) => (
+                      <option key={eng.id} value={eng.id}>
+                        {eng.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

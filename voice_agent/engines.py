@@ -229,34 +229,16 @@ def _synth_qwen3_tts(
     speed: float,
 ) -> tuple[np.ndarray, int]:
     import mlx.core as mx
-    from mlx_audio.tts.utils import load_model
-
-    model = _get_cached_model(f"mlx:{model_id}", lambda: load_model(model_id))
-
-    lang_map = {
-        "en": "English",
-        "hi": "Hindi",
-        "auto": "auto",
-        "english": "English",
-        "hindi": "Hindi",
-    }
-    lang_code = lang_map.get(language.lower(), language) if language else "auto"
+    model = _load_qwen_model(model_id)
 
     segments: list[np.ndarray] = []
     sr = getattr(model, "sample_rate", TARGET_SAMPLE_RATE)
 
     for res in model.generate(
         text=text.strip(),
-        ref_audio=str(ref_audio_path),
-        ref_text=ref_text.strip(),
-        lang_code=lang_code,
         speed=speed,
         split_pattern="",
-        temperature=0.88,
-        top_k=50,
-        top_p=0.98,
-        repetition_penalty=1.18,
-        verbose=False,
+        **_qwen_options(ref_audio_path, ref_text, language),
     ):
         mx.eval(res.audio)
         sr = res.sample_rate
@@ -269,6 +251,56 @@ def _synth_qwen3_tts(
         out = _resample_linear(out, sr, TARGET_SAMPLE_RATE)
     out = _trim_chunk_edges(out, TARGET_SAMPLE_RATE)
     return out, TARGET_SAMPLE_RATE
+
+
+def _load_qwen_model(model_id: str) -> Any:
+    from mlx_audio.tts.utils import load_model
+
+    return _get_cached_model(f"mlx:{model_id}", lambda: load_model(model_id))
+
+
+def _qwen_options(ref_audio_path: Path, ref_text: str, language: str) -> dict[str, Any]:
+    languages = {"en": "English", "english": "English", "hi": "Hindi", "hindi": "Hindi", "auto": "auto"}
+    return {
+        "ref_audio": str(ref_audio_path),
+        "ref_text": ref_text.strip(),
+        "lang_code": languages.get(language.lower(), language) if language else "auto",
+        "temperature": 0.88,
+        "top_k": 50,
+        "top_p": 0.98,
+        "repetition_penalty": 1.18,
+        "verbose": False,
+    }
+
+
+def synthesize_qwen_batch(
+    engine_id: str,
+    texts: list[str],
+    ref_audio_path: Path,
+    ref_text: str,
+    language: str,
+) -> list[np.ndarray]:
+    """Generate a small group of chunks together, returning audio in script order."""
+    model_id = ENGINES[engine_id].model_id
+    model = _load_qwen_model(model_id)
+    audios: dict[int, np.ndarray] = {}
+    batch_generate = getattr(model, "batch_generate", None)
+    if len(texts) > 1 and callable(batch_generate):
+        for result in batch_generate(
+            texts=[text.strip() for text in texts],
+            **_qwen_options(ref_audio_path, ref_text, language),
+        ):
+            audio = np.array(result.audio, dtype=np.float32)
+            if audio.size:
+                audio = _resample_linear(audio, result.sample_rate, TARGET_SAMPLE_RATE)
+                audios[result.sequence_idx] = _trim_chunk_edges(audio, TARGET_SAMPLE_RATE)
+
+    # Older MLX Audio versions and batches that emit no audio for an item use
+    # the same single-chunk path as a one-chunk script.
+    for idx, text in enumerate(texts):
+        if idx not in audios:
+            audios[idx], _ = _synth_qwen3_tts(model_id, text, ref_audio_path, ref_text, language, 1.0)
+    return [audios[idx] for idx in range(len(texts))]
 
 
 def _synth_chatterbox(

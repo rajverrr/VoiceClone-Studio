@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
-  Volume2,
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,13 +21,14 @@ import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { WaveSurferPlayer } from "@/components/WaveSurferPlayer";
 import { FlowingRibbon } from "@/components/studio/FlowingRibbon";
 import { useStudio } from "@/components/studio/StudioContext";
-import { buildDemoPreviewWavUrl } from "@/lib/audio/demoSpeech";
 import {
   SCRIPT_PRESETS,
+  VOICE_ENGINES,
   countWords,
   estimateScriptChunks,
   estimateScriptSeconds,
   formatSeconds,
+  resolveEffectiveEngine,
 } from "@/lib/packs";
 
 type SourceMode = "upload" | "record" | "saved";
@@ -44,6 +44,12 @@ export default function VoiceLabPage() {
     setDraftScript,
     draftLanguage,
     setDraftLanguage,
+    draftEngine,
+    setDraftEngine,
+    draftExaggeration,
+    setDraftExaggeration,
+    draftCfgWeight,
+    setDraftCfgWeight,
     draftVoiceId,
     setDraftVoiceId,
     startGeneration,
@@ -67,23 +73,17 @@ export default function VoiceLabPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
-  const [cadencePlaying, setCadencePlaying] = useState(false);
-  const cadenceUrlRef = useRef<string | null>(null);
-  const cadenceAudioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (cadenceUrlRef.current) URL.revokeObjectURL(cadenceUrlRef.current);
-    };
-  }, []);
 
   const words = countWords(draftScript);
   const estSeconds = estimateScriptSeconds(draftScript);
   const estChunks = estimateScriptChunks(draftScript);
   const enoughCredits = estSeconds === 0 || creditsSeconds >= estSeconds;
-  const hasSource = Boolean(draftVoiceId || mediaFile);
+  const hasSource = sourceMode === "saved" ? Boolean(draftVoiceId) : Boolean(mediaFile);
   const canGenerate = hasSource && words > 0 && consentAttested && !submitting;
+
+  const effectiveEngine = resolveEffectiveEngine(draftEngine, draftLanguage);
+  const selectedEngineMeta = VOICE_ENGINES.find((e) => e.id === draftEngine) || VOICE_ENGINES[0];
 
   const currentJob = activeJobId
     ? jobs.find((j) => j.id === activeJobId) || null
@@ -106,18 +106,24 @@ export default function VoiceLabPage() {
       const id = await startGeneration({
         script: draftScript,
         language: draftLanguage,
+        engine: draftEngine,
+        exaggeration: effectiveEngine === "chatterbox" ? draftExaggeration : undefined,
+        cfgWeight: effectiveEngine === "chatterbox" ? draftCfgWeight : undefined,
         voiceId: sourceMode === "saved" ? draftVoiceId : undefined,
         mediaFile: sourceMode !== "saved" ? mediaFile : null,
         saveVoiceName: sourceMode !== "saved" ? saveVoiceName : undefined,
         refText,
-        startSec,
-        endSec,
+        startSec: sourceMode !== "saved" ? startSec : undefined,
+        endSec: sourceMode !== "saved" ? endSec : undefined,
         consentAttested,
       });
       if (id) {
         setActiveJobId(id);
-        setMediaFile(null);
-        setSaveVoiceName("");
+        if (sourceMode !== "saved") {
+          setMediaFile(null);
+          setSaveVoiceName("");
+          setRefText("");
+        }
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed starting generation.");
@@ -131,6 +137,10 @@ export default function VoiceLabPage() {
     startGeneration,
     draftScript,
     draftLanguage,
+    draftEngine,
+    effectiveEngine,
+    draftExaggeration,
+    draftCfgWeight,
     sourceMode,
     draftVoiceId,
     mediaFile,
@@ -152,32 +162,16 @@ export default function VoiceLabPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [canGenerate, handleGenerate]);
 
-  function handleCadenceCheck() {
-    if (!draftScript.trim()) return;
-    if (cadencePlaying && cadenceAudioRef.current) {
-      cadenceAudioRef.current.pause();
-      setCadencePlaying(false);
-      return;
-    }
-    if (cadenceUrlRef.current) URL.revokeObjectURL(cadenceUrlRef.current);
-    const url = buildDemoPreviewWavUrl(draftScript, 136);
-    cadenceUrlRef.current = url;
-    if (cadenceAudioRef.current) {
-      cadenceAudioRef.current.src = url;
-      void cadenceAudioRef.current.play();
-      setCadencePlaying(true);
-    }
+  function setReferenceFile(file: File | null) {
+    setMediaFile(file);
+    setDraftVoiceId("");
+    setStartSec("");
+    setEndSec("");
+    setRefText("");
   }
 
   return (
     <div className="space-y-7">
-      <audio
-        ref={cadenceAudioRef}
-        onEnded={() => setCadencePlaying(false)}
-        onPause={() => setCadencePlaying(false)}
-        className="hidden"
-      />
-
       {/* Editorial Header */}
       <div className="relative overflow-hidden pb-1">
         <FlowingRibbon className="pointer-events-none absolute -right-10 -top-6 h-40 w-[440px] opacity-75" />
@@ -235,8 +229,9 @@ export default function VoiceLabPage() {
                       key={tab.id}
                       type="button"
                       onClick={() => {
+                        if (sourceMode === tab.id) return;
+                        setReferenceFile(null);
                         setSourceMode(tab.id);
-                        if (tab.id !== "saved") setDraftVoiceId("");
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
                         active
@@ -273,12 +268,7 @@ export default function VoiceLabPage() {
                     e.preventDefault();
                     setDragActive(false);
                     const file = e.dataTransfer.files?.[0] || null;
-                    if (file) {
-                      setMediaFile(file);
-                      setDraftVoiceId("");
-                      setStartSec("");
-                      setEndSec("");
-                    }
+                    if (file) setReferenceFile(file);
                   }}
                   className={`cursor-pointer rounded-2xl border border-dashed p-8 text-center transition-colors ${
                     dragActive
@@ -293,12 +283,7 @@ export default function VoiceLabPage() {
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0] || null;
-                      if (file) {
-                        setMediaFile(file);
-                        setDraftVoiceId("");
-                        setStartSec("");
-                        setEndSec("");
-                      }
+                      if (file) setReferenceFile(file);
                     }}
                   />
                   <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[#FF4800] shadow-xs ring-1 ring-[var(--border-light)]">
@@ -320,16 +305,18 @@ export default function VoiceLabPage() {
                       file={mediaFile}
                       startSec={startSec}
                       endSec={endSec}
-                      onStartChange={setStartSec}
-                      onEndChange={setEndSec}
+                      onStartChange={(value) => {
+                        setStartSec(value);
+                        setRefText("");
+                      }}
+                      onEndChange={(value) => {
+                        setEndSec(value);
+                        setRefText("");
+                      }}
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        setMediaFile(null);
-                        setStartSec("");
-                        setEndSec("");
-                      }}
+                      onClick={() => setReferenceFile(null)}
                       className="text-xs font-medium text-[#FF4800] hover:underline"
                     >
                       Replace or remove file
@@ -340,14 +327,7 @@ export default function VoiceLabPage() {
             )}
 
             {sourceMode === "record" && (
-              <VoiceRecorder
-                onClipReady={(file) => {
-                  setMediaFile(file);
-                  setDraftVoiceId("");
-                  setStartSec("");
-                  setEndSec("");
-                }}
-              />
+              <VoiceRecorder onClipReady={setReferenceFile} />
             )}
 
             {sourceMode === "saved" && (
@@ -366,7 +346,7 @@ export default function VoiceLabPage() {
                           type="button"
                           onClick={() => {
                             setDraftVoiceId(v.id);
-                            if (v.ref_text) setRefText(v.ref_text);
+                            setRefText(v.ref_text || "");
                           }}
                           className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                             selected
@@ -412,6 +392,42 @@ export default function VoiceLabPage() {
               </div>
             </div>
 
+            {/* Dual-Engine Selector (Chatterbox + Qwen3-TTS) */}
+            <div className="space-y-2 border-t border-[var(--border-light)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  Voice &amp; accent engine
+                </span>
+                <span className="rounded-full bg-[#FF4800]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#FF4800]">
+                  {effectiveEngine === "chatterbox"
+                    ? "Chatterbox · Voice Clone"
+                    : "Qwen3-TTS · Style & Accent"}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-light)] bg-[var(--bg-primary)] p-1 text-xs font-medium">
+                {VOICE_ENGINES.map((eng) => {
+                  const active = draftEngine === eng.id;
+                  return (
+                    <button
+                      key={eng.id}
+                      type="button"
+                      onClick={() => setDraftEngine(eng.id)}
+                      className={`rounded-lg px-2 py-1.5 text-center transition-colors ${
+                        active
+                          ? "bg-[#141414] text-white"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {eng.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {selectedEngineMeta.description}
+              </p>
+            </div>
+
             {/* Expandable Optional Settings */}
             <div>
               <button
@@ -449,10 +465,54 @@ export default function VoiceLabPage() {
                       type="text"
                       value={refText}
                       onChange={(e) => setRefText(e.target.value)}
-                      placeholder="Whisper auto-transcribes if left blank…"
+                      placeholder={
+                        effectiveEngine === "chatterbox"
+                          ? "Optional for Chatterbox (or used by Qwen3-TTS)…"
+                          : "Whisper auto-transcribes if left blank…"
+                      }
                       className="w-full rounded-xl border border-[var(--border-light)] bg-[var(--bg-elevated)] px-3 py-2 text-xs"
                     />
                   </div>
+                  {effectiveEngine === "chatterbox" && (
+                    <>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                          <span>Expressiveness</span>
+                          <span className="font-mono text-[11px] text-[var(--text-primary)] tabular-nums">
+                            {draftExaggeration.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.15"
+                          max="0.95"
+                          step="0.05"
+                          value={draftExaggeration}
+                          onChange={(e) => setDraftExaggeration(Number(e.target.value))}
+                          aria-label="Chatterbox expressiveness"
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                          <span>Pacing &amp; Clarity</span>
+                          <span className="font-mono text-[11px] text-[var(--text-primary)] tabular-nums">
+                            {draftCfgWeight.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.20"
+                          max="0.85"
+                          step="0.05"
+                          value={draftCfgWeight}
+                          onChange={(e) => setDraftCfgWeight(Number(e.target.value))}
+                          aria-label="Chatterbox pacing and clarity"
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -560,17 +620,6 @@ export default function VoiceLabPage() {
           </div>
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <button
-              type="button"
-              onClick={handleCadenceCheck}
-              disabled={!draftScript.trim()}
-              title="Local Web Audio cadence check (0 credits)"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-light)] bg-[var(--bg-primary)] px-4 py-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[#111111] disabled:opacity-40"
-            >
-              <Volume2 className="h-4 w-4 text-[#FF4800]" aria-hidden="true" />
-              {cadencePlaying ? "Stop Check" : "Cadence Check"}
-            </button>
-
             <button
               type="button"
               disabled={!canGenerate}

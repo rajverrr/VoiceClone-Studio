@@ -26,9 +26,11 @@ import { FlowingRibbon } from "@/components/studio/FlowingRibbon";
 import { useStudio } from "@/components/studio/StudioContext";
 import {
   SCRIPT_PRESETS,
+  VOICE_ENGINES,
   countWords,
   estimateScriptSeconds,
   formatSeconds,
+  resolveEffectiveEngine,
 } from "@/lib/packs";
 
 export default function TextToSpeechPage() {
@@ -43,6 +45,12 @@ export default function TextToSpeechPage() {
     setDraftScript,
     draftLanguage,
     setDraftLanguage,
+    draftEngine,
+    setDraftEngine,
+    draftExaggeration,
+    setDraftExaggeration,
+    draftCfgWeight,
+    setDraftCfgWeight,
     draftVoiceId,
     setDraftVoiceId,
     activeProjectId,
@@ -92,6 +100,7 @@ export default function TextToSpeechPage() {
 
   const words = countWords(draftScript);
   const estSeconds = estimateScriptSeconds(draftScript);
+  const effectiveEngine = resolveEffectiveEngine(draftEngine, draftLanguage);
   const completedJobs = jobs.filter((j) => j.status === "completed");
   const latestJob = completedJobs[0] || null;
   const latestUrls = latestJob ? signedAudioUrls[latestJob.id] : undefined;
@@ -142,6 +151,9 @@ export default function TextToSpeechPage() {
       await startGeneration({
         script: draftScript,
         language: draftLanguage,
+        engine: draftEngine,
+        exaggeration: effectiveEngine === "chatterbox" ? draftExaggeration : undefined,
+        cfgWeight: effectiveEngine === "chatterbox" ? draftCfgWeight : undefined,
         voiceId: selectedVoice.id,
         consentAttested: true,
       });
@@ -410,6 +422,32 @@ export default function TextToSpeechPage() {
               )}
             </div>
 
+            {/* Synthesis Engine */}
+            <div>
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-medium">Synthesis Engine</span>
+                <span className="font-mono text-[10px] font-semibold text-[#FF4800]">
+                  {effectiveEngine === "chatterbox" ? "Chatterbox" : "Qwen3-TTS"}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-light)] bg-[var(--bg-primary)] p-1 text-[11px] font-medium">
+                {VOICE_ENGINES.map((eng) => (
+                  <button
+                    key={eng.id}
+                    type="button"
+                    onClick={() => setDraftEngine(eng.id)}
+                    className={`rounded-lg px-2 py-1.5 text-center transition-colors ${
+                      draftEngine === eng.id
+                        ? "bg-[#141414] text-white"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {eng.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Playback Speed */}
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
@@ -445,10 +483,12 @@ export default function TextToSpeechPage() {
               </button>
 
               {advancedOpen && (
-                <div className="mt-3 space-y-2 rounded-xl bg-[var(--bg-primary)] p-3 text-xs text-[var(--text-secondary)]">
+                <div className="mt-3 space-y-2.5 rounded-xl bg-[var(--bg-primary)] p-3 text-xs text-[var(--text-secondary)]">
                   <div className="flex justify-between">
-                    <span>Engine</span>
-                    <span className="font-mono text-[var(--text-primary)]">Qwen3-TTS 1.7B</span>
+                    <span>Active Engine</span>
+                    <span className="font-mono text-[var(--text-primary)]">
+                      {effectiveEngine === "chatterbox" ? "Chatterbox TTS (MIT)" : "Qwen3-TTS 1.7B"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Format</span>
@@ -458,6 +498,46 @@ export default function TextToSpeechPage() {
                     <span>Words</span>
                     <span className="font-mono text-[var(--text-primary)] tabular-nums">{words}</span>
                   </div>
+                  {effectiveEngine === "chatterbox" && (
+                    <>
+                      <div className="border-t border-[var(--border-light)] pt-2">
+                        <div className="mb-1 flex justify-between">
+                          <span>Expressiveness</span>
+                          <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                            {draftExaggeration.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.15"
+                          max="0.95"
+                          step="0.05"
+                          value={draftExaggeration}
+                          onChange={(e) => setDraftExaggeration(Number(e.target.value))}
+                          aria-label="Chatterbox expressiveness"
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between">
+                          <span>Pacing &amp; Clarity</span>
+                          <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                            {draftCfgWeight.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.20"
+                          max="0.85"
+                          step="0.05"
+                          value={draftCfgWeight}
+                          onChange={(e) => setDraftCfgWeight(Number(e.target.value))}
+                          aria-label="Chatterbox pacing and clarity"
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

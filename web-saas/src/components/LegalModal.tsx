@@ -48,7 +48,7 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
       body: [
         "You may only upload voice or video recordings of yourself, or recordings for which you hold explicit verifiable permission from the speaker.",
         "Impersonation, fraud, political deception, harassment, or cloning any third party without consent is strictly prohibited and results in immediate account termination.",
-        "Generated audio uses commercially cleared open weights (Qwen3-TTS Apache 2.0) and may be used in monetized videos and commercial projects where you own the speaker's consent.",
+        "Generated audio uses commercially cleared open weights (Qwen3-TTS Apache 2.0 & Chatterbox TTS MIT) and may be used in monetized videos and commercial projects where you own the speaker's consent.",
       ],
     },
     refunds: {

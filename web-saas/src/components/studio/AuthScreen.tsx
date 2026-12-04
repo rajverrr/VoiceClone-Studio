@@ -43,7 +43,17 @@ export function AuthScreen({
         if (error) throw error;
         router.push(redirectAfter);
       } else if (mode === "signup") {
-        const { data, error } = await client.auth.signUp({ email, password });
+        const origin =
+          typeof window !== "undefined"
+            ? window.location.origin
+            : process.env.NEXT_PUBLIC_SITE_URL || "https://voiceclone-studio-one.vercel.app";
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: `${origin}/studio`,
+          },
+        });
         if (error) throw error;
         if (data.session) {
           router.push(redirectAfter);
@@ -53,8 +63,11 @@ export function AuthScreen({
           );
         }
       } else if (mode === "forgot") {
-        const redirectTo =
-          typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
+        const origin =
+          typeof window !== "undefined"
+            ? window.location.origin
+            : process.env.NEXT_PUBLIC_SITE_URL || "https://voiceclone-studio-one.vercel.app";
+        const redirectTo = `${origin}/reset-password`;
         const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
         if (error) throw error;
         setSuccessMsg("Password reset instructions sent to your email address.");

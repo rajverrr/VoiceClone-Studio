@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from uuid import uuid4
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -13,7 +14,7 @@ import numpy as np
 import soundfile as sf
 
 from .chunker import ScriptChunk, chunk_script
-from .engines import ENGINES, TARGET_SAMPLE_RATE, synthesize_chunk
+from .engines import ENGINES, TARGET_SAMPLE_RATE, synthesize_chunk, synthesize_qwen_batch
 from .media import ReferenceAudioInfo, get_ffmpeg_binary, prepare_reference_audio
 from .transcribe import DEFAULT_WHISPER_REPO, transcribe_reference
 
@@ -58,13 +59,25 @@ def _slugify(value: str) -> str:
     return slug or f"voice-{int(time.time())}"
 
 
+def _room_tone(n_samples: int, seed: int = 7) -> np.ndarray:
+    """Subtle warm room-air floor (~ -66 dBFS) so pauses sound natural instead of digital zero."""
+    if n_samples <= 0:
+        return np.zeros(0, dtype=np.float32)
+    rng = np.random.default_rng(seed)
+    white = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
+    kernel = np.array([0.1, 0.2, 0.4, 0.2, 0.1], dtype=np.float32)
+    warm = np.convolve(white, kernel, mode="same")
+    rms = float(np.sqrt(np.mean(warm * warm) + 1e-12))
+    return warm * (0.00045 / rms)
+
+
 def _stitch_chunks(
     audios: list[np.ndarray],
     chunks: list[ScriptChunk],
     sr: int,
-    fade_ms: int = 18,
+    fade_ms: int = 14,
 ) -> np.ndarray:
-    """Concatenate generated speech chunks with smooth micro-fades and natural pauses."""
+    """Concatenate generated speech chunks with smooth micro-fades and warm room-tone pauses."""
     if not audios:
         raise ValueError("No audio chunks generated.")
 
@@ -77,24 +90,31 @@ def _stitch_chunks(
             seg[:fade_samples] *= np.linspace(0.0, 1.0, fade_samples, dtype=np.float32)
             seg[-fade_samples:] *= np.linspace(1.0, 0.0, fade_samples, dtype=np.float32)
 
-        # Match chunk RMS gently so volume stays steady across the full script
+        # Match chunk RMS tightly so trailing phrases don't pump unnaturally
         rms = float(np.sqrt(np.mean(seg * seg) + 1e-12))
         if rms > 1e-5:
-            gain = min(0.11 / rms, 3.0)
+            gain = min(max(0.105 / rms, 0.82), 1.32)
             peak = float(np.max(np.abs(seg)))
-            if peak * gain > 0.92:
-                gain = 0.92 / peak
+            if peak * gain > 0.90:
+                gain = 0.90 / peak
             seg = seg * gain
 
         pieces.append(seg)
         if idx < len(audios) - 1 and chunk.pause_after_sec > 0:
             pause_samples = int(chunk.pause_after_sec * sr)
-            pieces.append(np.zeros(pause_samples, dtype=np.float32))
+            pieces.append(_room_tone(pause_samples, seed=100 + idx))
 
     combined = np.concatenate(pieces, axis=0)
+    whole_rms = float(np.sqrt(np.mean(combined * combined) + 1e-12))
+    if whole_rms > 1e-5:
+        gain = min(0.11 / whole_rms, 2.0)
+        peak = float(np.max(np.abs(combined)))
+        if peak * gain > 0.92:
+            gain = 0.92 / peak
+        combined = combined * gain
     peak = float(np.max(np.abs(combined)))
-    if peak > 0.95:
-        combined = combined * (0.95 / peak)
+    if peak > 0.93:
+        combined = combined * (0.93 / peak)
     return combined
 
 
@@ -213,7 +233,7 @@ def clone_script(
             progress_cb(msg, pct)
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d_%H%M%S")
+    stamp = f"{time.strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:8]}"
 
     # 1. Resolve reference audio & verbatim transcript
     resolved_profile_slug: Optional[str] = profile_slug
@@ -230,7 +250,6 @@ def clone_script(
                 name=save_profile_name.strip(),
                 source_media_path=ref_media_path,
                 ref_text=ref_text,
-                language=None if language == "auto" else language,
                 start_sec=start_sec,
                 end_sec=end_sec,
                 clean_noise=clean_noise,
@@ -257,7 +276,6 @@ def clone_script(
                 notify("Auto-transcribing reference speech verbatim...", 0.18)
                 transcript, detected_lang = transcribe_reference(
                     audio_path=ref_wav,
-                    language=None if language == "auto" else language,
                 )
     else:
         raise ValueError("Provide either `ref_media_path` (voice/video) or `profile_slug`.")
@@ -275,19 +293,29 @@ def clone_script(
     # 3. Synthesize each chunk
     generated_audios: list[np.ndarray] = []
     total = len(chunks)
-    for idx, ch in enumerate(chunks):
-        pct = 0.25 + 0.65 * (idx / max(1, total))
+    synthesis_language = detected_lang if language == "auto" else language
+    batch_size = 4 if engine in {"qwen3_tts", "qwen3_tts_fast"} and speed == 1.0 else 1
+    for idx in range(0, total, batch_size):
+        pct = 0.25 + 0.65 * (idx / total)
+        group = chunks[idx : idx + batch_size]
+        if len(group) > 1:
+            notify(f"Synthesizing chunks {idx + 1}–{idx + len(group)}/{total} ({engine})...", pct)
+            generated_audios.extend(synthesize_qwen_batch(
+                engine, [chunk.text for chunk in group], ref_wav, transcript, synthesis_language,
+            ))
+            continue
+
         notify(f"Synthesizing chunk {idx + 1}/{total} ({engine})...", pct)
         wav, _ = synthesize_chunk(
             engine_id=engine,
-            text=ch.text,
+            text=group[0].text,
             ref_audio_path=ref_wav,
             ref_text=transcript,
             speed=speed,
             steps=steps,
             cfg_strength=cfg_strength,
             seed=seed,
-            language=detected_lang if language == "auto" else language,
+            language=synthesis_language,
             exaggeration=exaggeration,
         )
         generated_audios.append(wav)

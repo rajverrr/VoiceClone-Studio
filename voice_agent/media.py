@@ -248,13 +248,16 @@ def prepare_reference_audio(
         clip_start_idx = trim_s + win_s
         clip_end_idx = trim_s + win_e
 
-    conditioned = _normalize_audio(clipped)
-    output_wav.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(output_wav, conditioned, sr, subtype="PCM_16")
-
     # Clean up intermediate raw file
     if raw_wav.exists():
         raw_wav.unlink()
+
+    if len(clipped) < int(1.5 * sr) or np.std(clipped) < 0.001:
+        raise ValueError("The selected reference has too little audible speech. Choose a clear clip of the speaker.")
+
+    conditioned = _normalize_audio(clipped)
+    output_wav.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(output_wav, conditioned, sr, subtype="PCM_16")
 
     rms = float(np.sqrt(np.mean(conditioned * conditioned) + 1e-12))
     peak = float(np.max(np.abs(conditioned)) + 1e-12)

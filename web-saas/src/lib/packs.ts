@@ -1,3 +1,54 @@
+export type VoiceEngineId = "auto" | "chatterbox" | "qwen3_tts";
+
+export interface VoiceEngineOption {
+  id: VoiceEngineId;
+  label: string;
+  shortLabel: string;
+  badge: string;
+  description: string;
+}
+
+export const VOICE_ENGINES: VoiceEngineOption[] = [
+  {
+    id: "auto",
+    label: "Smart Mix (Auto)",
+    shortLabel: "Smart Auto",
+    badge: "Recommended",
+    description:
+      "Uses Chatterbox for expressive English voice cloning and Qwen3-TTS for Hindi, Hinglish & exact accent/style locking.",
+  },
+  {
+    id: "chatterbox",
+    label: "Chatterbox · Expressive Voice",
+    shortLabel: "Chatterbox",
+    badge: "English · Human Tone",
+    description:
+      "Resemble AI Chatterbox (MIT). Warm conversational voice cloning with natural breath, pacing, and emotion control.",
+  },
+  {
+    id: "qwen3_tts",
+    label: "Qwen3-TTS · Style & Accent",
+    shortLabel: "Qwen3-TTS",
+    badge: "Accent + Multilingual",
+    description:
+      "Qwen3-TTS 1.7B + Whisper ICL. Preserves regional accent, speaking cadence, Hindi, Hinglish & multilingual delivery.",
+  },
+];
+
+export function resolveEffectiveEngine(
+  engine: VoiceEngineId,
+  language: string,
+): "chatterbox" | "qwen3_tts" {
+  if (engine === "chatterbox" || engine === "qwen3_tts") return engine;
+  return language.trim().toLowerCase() === "english" ? "chatterbox" : "qwen3_tts";
+}
+
+export function formatEngineLabel(engine?: string | null): string {
+  if (engine === "chatterbox") return "Chatterbox";
+  if (engine === "qwen3_tts") return "Qwen3-TTS 1.7B";
+  return "Qwen3-TTS 1.7B";
+}
+
 export interface CreditPack {
   id: "starter" | "creator" | "pro";
   name: string;
