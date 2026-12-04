@@ -252,10 +252,10 @@ def _synth_qwen3_tts(
         lang_code=lang_code,
         speed=speed,
         split_pattern="",
-        temperature=0.85,
+        temperature=0.88,
         top_k=50,
-        top_p=0.95,
-        repetition_penalty=1.5,
+        top_p=0.98,
+        repetition_penalty=1.18,
         verbose=False,
     ):
         mx.eval(res.audio)

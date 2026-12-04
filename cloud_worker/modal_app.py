@@ -27,17 +27,22 @@ MODEL_CACHE_VOL = modal.Volume.from_name("voiceclone-hf-cache", create_if_missin
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("ffmpeg", "libsndfile1")
+    .apt_install("ffmpeg", "libsndfile1", "sox")
     .pip_install(
         "torch>=2.4.0",
         "qwen-tts>=0.1.0",
         "faster-whisper>=1.1.0",
+        "nvidia-cublas-cu12",
+        "nvidia-cudnn-cu12",
         "soundfile>=0.12.1",
         "numpy>=1.26.0",
         "scipy>=1.13.0",
         "fastapi[standard]>=0.115.0",
         "httpx>=0.27.0",
         "pydantic>=2.9.0",
+    )
+    .run_commands(
+        'python -c \'import glob, pathlib; dirs = sorted({str(pathlib.Path(p).parent) for p in glob.glob("/usr/local/lib/python*/site-packages/nvidia/*/lib/*.so*")}); pathlib.Path("/etc/ld.so.conf.d/nvidia-pip.conf").write_text("\\n".join(dirs) + "\\n")\' && ldconfig'
     )
     .env({"HF_HOME": "/cache/huggingface"})
 )
@@ -352,5 +357,5 @@ async def enqueue_job(request: Request):
 
     payload = await request.json()
     worker = VoiceCloneWorker()
-    call = worker.process_async.spawn(payload)
+    call = await worker.process_async.spawn.aio(payload)
     return {"accepted": True, "modal_call_id": call.object_id, "job_id": payload["job_id"]}

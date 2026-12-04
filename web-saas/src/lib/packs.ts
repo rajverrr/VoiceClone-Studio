@@ -36,8 +36,52 @@ export const CREDIT_PACKS: CreditPack[] = [
   },
 ];
 
+export interface ScriptPreset {
+  id: string;
+  label: string;
+  language: "English" | "Hindi" | "Auto";
+  text: string;
+}
+
+export const SCRIPT_PRESETS: ScriptPreset[] = [
+  {
+    id: "yt-hook",
+    label: "YouTube Hook",
+    language: "English",
+    text: "Most creators spend three hours re-recording a sixty-second intro because one word felt off.\n\nInstead, keep your natural tone, fix the script in text, and render studio-grade narration in seconds.",
+  },
+  {
+    id: "reel-story",
+    label: "Reel / Shorts",
+    language: "English",
+    text: "Here is the exact workflow I use to turn a raw phone clip into clean voiceovers.\n\nRecord once in a quiet room, type your lines with natural pauses, and export crisp MP3 or WAV.",
+  },
+  {
+    id: "hinglish",
+    label: "Hinglish / Auto",
+    language: "Auto",
+    text: "Aaj ke video mein hum dekhenge ki aap apni real voice aur natural accent ko bina studio mic ke kaise clone kar sakte ho.\n\nBas ek clean ten-second clip upload karo, script paste karo, aur audio ready.",
+  },
+  {
+    id: "podcast-intro",
+    label: "Podcast Intro",
+    language: "English",
+    text: "Welcome back to the show. Today we are breaking down how builders ship faster without sacrificing craft, audio clarity, or authenticity.",
+  },
+];
+
+export function countWords(script: string): number {
+  return script.trim() ? script.trim().split(/\s+/).filter(Boolean).length : 0;
+}
+
+export function estimateScriptChunks(script: string): number {
+  const cleaned = script.trim();
+  if (!cleaned) return 0;
+  return Math.max(1, Math.ceil(cleaned.length / 190));
+}
+
 export function estimateScriptSeconds(script: string): number {
-  const words = script.trim().split(/\s+/).filter(Boolean).length;
+  const words = countWords(script);
   if (!words) return 0;
   return Math.max(15, Math.ceil(words / 2.2) + 8);
 }
@@ -46,4 +90,12 @@ export function formatSeconds(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = Math.round(sec % 60);
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+export function formatClockTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const whole = Math.floor(sec);
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }

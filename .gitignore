@@ -24,8 +24,12 @@ outputs/*
 # SaaS frontend build & deps
 web-saas/node_modules/
 web-saas/dist/
+web-saas/.next/
+web-saas/next-env.d.ts
 *.tsbuildinfo
 web-saas/.env
 web-saas/.env.*
 !web-saas/.env.example
 supabase/.temp/
+.vercel
+web-saas/.vercel

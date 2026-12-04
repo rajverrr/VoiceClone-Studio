@@ -1,11 +1,13 @@
 # Deploying VoiceClone Studio SaaS ($0/month Fixed Cost Stack)
 
-Everything runs across four free/pay-as-you-go cloud tiers—your Mac is never used as a server.
+Everything runs across free/pay-as-you-go cloud tiers—your Mac is never used as a server.
 
-## 1. Supabase (Auth, Postgres Credit Ledger & Private Storage — $0/mo)
+## 1. Supabase (Auth, Postgres Credit Ledger, Realtime & Private Storage — $0/mo)
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** and run [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql).
-3. Link your project using `npx supabase` (no Homebrew install needed) and deploy the 4 Edge Functions:
+2. Run both SQL migrations in order via **SQL Editor** (or `npx supabase db push`):
+   - [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql)
+   - [`supabase/migrations/0002_realtime_and_user_management.sql`](supabase/migrations/0002_realtime_and_user_management.sql)
+3. Link your project using `npx supabase` and deploy the 4 Edge Functions:
    ```bash
    cd ~/voice
    npx supabase login
@@ -41,17 +43,23 @@ Everything runs across four free/pay-as-you-go cloud tiers—your Mac is never u
      WORKER_WEBHOOK_SECRET=YOUR_RANDOM_WEBHOOK_SECRET
    ```
 
-## 4. Cloudflare Pages Frontend ($0/mo, Commercial Use Allowed)
-1. Create `web-saas/.env` from `web-saas/.env.example`:
+## 4. Next.js Frontend (`web-saas` on Vercel — $0/mo Hobby or Pro)
+1. Create `web-saas/.env.local` from [`web-saas/.env.example`](web-saas/.env.example):
    ```env
-   VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
-   VITE_SUPPORT_EMAIL=support@yourdomain.com
+   NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+   NEXT_PUBLIC_SUPPORT_EMAIL=support@voiceclone-studio.in
+   NEXT_PUBLIC_SITE_URL=https://your-domain.com
    ```
-2. Build & deploy to **Cloudflare Pages**:
-   - Connect your GitHub repo on [pages.cloudflare.com](https://pages.cloudflare.com)
-   - Set **Root directory:** `web-saas`
-   - Set **Build command:** `npm run build`
-   - Set **Build output directory:** `dist`
-   - Add the `VITE_*` environment variables in Cloudflare Pages settings.
-3. Add your deployed `https://your-site.pages.dev` URL under **Supabase → Authentication → URL Configuration → Redirect URLs**.
+2. Verify locally before deploying:
+   ```bash
+   cd ~/voice/web-saas
+   npm run typecheck
+   npm run build
+   ```
+3. Deploy `web-saas` to **Vercel** (or any Node/Next.js host):
+   - Connect your GitHub repo on [vercel.com](https://vercel.com)
+   - Set **Root Directory:** `web-saas`
+   - Framework Preset: **Next.js** (`npm run build`)
+   - Add the four `NEXT_PUBLIC_*` environment variables in Project Settings.
+4. In **Supabase → Authentication → URL Configuration**, set **Site URL** to `https://your-domain.com` and add redirect URLs for `/reset-password` and `/studio` (plus `http://localhost:3000/**` for local dev).

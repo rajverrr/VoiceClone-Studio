@@ -1,4 +1,7 @@
+"use client";
+
 import { X } from "lucide-react";
+import { useEffect } from "react";
 
 export type LegalDocKind = "pricing" | "privacy" | "terms" | "refunds" | "contact" | null;
 
@@ -7,16 +10,25 @@ interface LegalModalProps {
   onClose: () => void;
 }
 
-const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || "support@voiceclonestudio.in";
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@voiceclone-studio.in";
 
 export function LegalModal({ doc, onClose }: LegalModalProps) {
+  useEffect(() => {
+    if (!doc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doc, onClose]);
+
   if (!doc) return null;
 
   const content: Record<Exclude<LegalDocKind, null>, { title: string; body: string[] }> = {
     pricing: {
       title: "Pricing Policy",
       body: [
-        "Every new account receives 60 seconds of free voiceover credit to test voice and accent matching before purchasing.",
+        "Every new VoiceClone-Studio account receives 60 seconds of free voiceover credit to test voice and accent matching before purchasing.",
         "Starter Pack: ₹249 INR for 25 minutes (1,500 seconds) of synthesized audio.",
         "Creator Pack: ₹699 INR for 90 minutes (5,400 seconds) of synthesized audio.",
         "Studio Pro Pack: ₹1,499 INR for 250 minutes (15,000 seconds) of synthesized audio.",
@@ -27,7 +39,7 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
       title: "Privacy Policy",
       body: [
         "We collect only your email address for authentication, credit ledger records, and the audio/video clips you upload to perform voice synthesis.",
-        "One-off uploaded reference videos are automatically deleted from storage after synthesis completes. Saved voice profiles can be deleted permanently at any time from your dashboard.",
+        "One-off uploaded reference media is automatically deleted from storage after synthesis completes. Saved voice profiles can be permanently deleted at any time from your Voice Library.",
         "We never sell user audio, voiceprints, or scripts to third parties or use your uploads to train public foundation models.",
       ],
     },
@@ -36,7 +48,7 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
       body: [
         "You may only upload voice or video recordings of yourself, or recordings for which you hold explicit verifiable permission from the speaker.",
         "Impersonation, fraud, political deception, harassment, or cloning any third party without consent is strictly prohibited and results in immediate account termination.",
-        "Generated audio uses commercially licensed open weights (Qwen3-TTS Apache 2.0) and may be used in monetized videos and commercial projects where you own the speaker's consent.",
+        "Generated audio uses commercially cleared open weights (Qwen3-TTS Apache 2.0) and may be used in monetized videos and commercial projects where you own the speaker's consent.",
       ],
     },
     refunds: {
@@ -57,15 +69,31 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
 
   const active = content[doc];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">{active.title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
-            <X className="h-5 w-5" />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="legal-modal-title"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-[#111111]/80 p-4 backdrop-blur-xs"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl rounded-2xl border border-[#DDD6CD] bg-[#FAF7F2] p-6 text-[#111111] shadow-2xl sm:p-8"
+      >
+        <div className="flex items-center justify-between border-b border-[#C5C0B8] pb-4">
+          <h2 id="legal-modal-title" className="text-lg font-bold tracking-tight text-[#101010]">
+            {active.title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="border border-[#C5C0B8] p-1.5 text-[#101010] transition-colors hover:bg-[#E8E4DD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4800]"
+          >
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
+        <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#646464]">
           {active.body.map((p) => (
             <p key={p}>{p}</p>
           ))}
