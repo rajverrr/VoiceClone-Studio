@@ -635,7 +635,7 @@ export default function VoiceLabPage() {
                 maxLength={15000}
                 value={draftScript}
                 onChange={(e) => setDraftScript(e.target.value)}
-                placeholder="Write or paste your narration script… Blank lines add natural 0.55s scene pauses."
+                placeholder="Paste narration or a timed brief. Use [pause 2s] for silence and [stop here] to end."
                 aria-label="Narration script editor"
                 className="w-full resize-none bg-transparent p-4 text-[15px] leading-[1.65] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
               />

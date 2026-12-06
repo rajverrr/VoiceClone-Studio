@@ -26,6 +26,8 @@ from typing import Callable, Optional
 
 import modal
 
+from voice_agent.script_cues import compile_script, plan_chunks, render_timeline
+
 APP_NAME = "voiceclone-studio-gpu"
 MODEL_CACHE_VOL = modal.Volume.from_name("voiceclone-hf-cache", create_if_missing=True)
 
@@ -54,6 +56,7 @@ qwen_image = (
     )
     .run_commands(_LDCONFIG_CMD)
     .env({"HF_HOME": "/cache/huggingface"})
+    .add_local_python_source("voice_agent")
 )
 
 chatterbox_image = (
@@ -76,6 +79,7 @@ chatterbox_image = (
     )
     .run_commands(_LDCONFIG_CMD)
     .env({"HF_HOME": "/cache/huggingface"})
+    .add_local_python_source("voice_agent")
 )
 
 # Backwards-compatible alias for local helper scripts
@@ -392,6 +396,14 @@ def _execute_job(
 
     try:
         started = time.monotonic()
+        scenes = compile_script(script)
+        if scenes is None:
+            chunks = _chunk_script(script, max_chars=max_chars)
+        else:
+            chunks, groups = plan_chunks(scenes, lambda text: _chunk_script(text, max_chars))
+        if not chunks:
+            raise ValueError("Script cannot be empty.")
+
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             if len(sources) > 4:
@@ -435,10 +447,6 @@ def _execute_job(
                     clips.append(clip)
                 sf.write(ref_wav, np.concatenate(clips), TARGET_SR, subtype="PCM_16")
 
-            chunks = _chunk_script(script, max_chars=max_chars)
-            if not chunks:
-                raise ValueError("Script cannot be empty.")
-
             prepared = time.monotonic()
             audios, out_sr, used_ref_text = synthesize_fn(ref_wav, chunks, ref_text_override, payload)
             synthesized = time.monotonic()
@@ -446,7 +454,10 @@ def _execute_job(
                 audios = [_resample_if_needed(a, out_sr, TARGET_SR) for a in audios]
                 out_sr = TARGET_SR
 
-            final_audio = _stitch_and_master(audios, chunks, sr=out_sr)
+            if scenes is None:
+                final_audio = _stitch_and_master(audios, chunks, sr=out_sr)
+            else:
+                final_audio = render_timeline(scenes, groups, audios, chunks, out_sr, _stitch_and_master)
             out_wav = td_path / "output.wav"
             out_mp3 = td_path / "output.mp3"
             sf.write(out_wav, final_audio, out_sr, subtype="PCM_16")

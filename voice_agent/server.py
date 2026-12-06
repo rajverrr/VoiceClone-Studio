@@ -24,6 +24,7 @@ from .pipeline import (
     list_voice_profiles,
     save_voice_profile,
 )
+from .script_planner import interpret_script, preview_script
 from .transcribe import transcribe_reference
 
 WEB_DIR = BASE_DIR / "web"
@@ -149,6 +150,18 @@ async def api_prepare_reference(
     finally:
         if upload_path.exists():
             upload_path.unlink(missing_ok=True)
+
+
+@app.post("/api/script-plan")
+def api_script_plan(script: str = Form(...)) -> dict:
+    """Preview how the local planner interprets the draft."""
+    try:
+        prepared = interpret_script(script)
+        return {"script": prepared, "preview": preview_script(prepared)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/api/clone")

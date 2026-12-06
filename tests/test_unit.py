@@ -135,3 +135,68 @@ def test_fastapi_routes() -> None:
     r_prof = client.get("/api/profiles")
     assert r_prof.status_code == 200
     assert isinstance(r_prof.json(), list)
+
+
+def test_directed_brief_reads_only_narration_and_places_scenes() -> None:
+    from voice_agent.script_cues import Pause, Speech, compile_script, plan_chunks, render_timeline
+
+    scenes = compile_script("""
+# Drone overview
+## Generation instructions — silent
+Speak only the text inside quotation marks.
+- [beat 0.4s] means silence.
+- Say IMU as “eye em you,” GPS as “gee pee ess,” and t as “tee.”
+
+## 01 | 0:00.00–0:02.00 | Opening
+[warm, personal]
+“The **IMU** measures motion.”
+[beat 0.4s · curious]
+“GPS gives an estimate.”
+
+## 02 | 0:02.00–0:05.50 | Ending
+“Position is t squared.”
+""")
+    assert scenes is not None
+    assert scenes[0].events == [
+        Speech("The eye em you measures motion."), Pause(0.4), Speech("gee pee ess gives an estimate."),
+    ]
+    assert scenes[1].events == [Speech("Position is tee squared.")]
+    chunks, groups = plan_chunks(scenes, chunk_script)
+    sr = 1000
+    audio = render_timeline(
+        scenes, groups, [np.ones(500, dtype=np.float32) for _ in chunks], chunks, sr,
+        lambda audios, chunks, sr: np.concatenate(audios),
+    )
+    assert len(audio) == 5500
+    assert np.all(audio[500:900] == 0)
+    assert np.all(audio[900:1400] == 1)
+    assert np.all(audio[1400:2000] == 0)
+    assert np.all(audio[2000:2500] == 1)
+
+
+def test_narration_pause_and_stop_and_ordinary_prose() -> None:
+    from voice_agent.script_cues import Pause, Speech, compile_script
+
+    assert compile_script("We stopped here to explain the drone.") is None
+    scenes = compile_script("Start here.\nTake a break of 2 sec.\nContinue here. [stop here] Do not read this.")
+    assert scenes is not None
+    assert scenes[0].events == [Speech("Start here."), Pause(2), Speech("Continue here.")]
+
+
+def test_script_plan_rejects_rewritten_narration(monkeypatch) -> None:
+    import json
+
+    from voice_agent import script_planner
+
+    monkeypatch.setattr(script_planner, "_ensure_ollama", lambda: None)
+    content = json.dumps({"events": [{"kind": "speak", "text": "The plane turns.", "seconds": 0}]})
+    monkeypatch.setattr(
+        script_planner,
+        "_ollama_json",
+        lambda *args, **kwargs: {"message": {"content": content}},
+    )
+
+    with TestClient(app) as client:
+        response = client.post("/api/script-plan", data={"script": "The drone turns."})
+    assert response.status_code == 400
+    assert "tried to change the narration" in response.json()["detail"]

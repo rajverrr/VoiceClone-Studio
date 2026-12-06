@@ -132,6 +132,13 @@ export function estimateScriptChunks(script: string): number {
 }
 
 export function estimateScriptSeconds(script: string): number {
+  const scenes = script.matchAll(/^#{1,6}\s+[^|\n]*\|\s*\d{1,3}:\d{2}(?:\.\d{1,3})?\s*[-–—]\s*(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\s*(?:\||$)/gm);
+  let timelineEnd = 0;
+  for (const [, minutes, seconds] of scenes) {
+    timelineEnd = Math.max(timelineEnd, Number(minutes) * 60 + Number(seconds));
+  }
+  if (timelineEnd > 0 && timelineEnd <= 1800) return Math.max(15, Math.ceil(timelineEnd));
+
   const words = countWords(script);
   if (!words) return 0;
   return Math.max(15, Math.ceil(words / 2.2) + 8);

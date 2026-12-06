@@ -16,6 +16,7 @@ import soundfile as sf
 from .chunker import ScriptChunk, chunk_script
 from .engines import ENGINES, TARGET_SAMPLE_RATE, synthesize_chunk, synthesize_qwen_batch
 from .media import ReferenceAudioInfo, get_ffmpeg_binary, prepare_reference_audio
+from .script_cues import compile_script, plan_chunks, render_timeline
 from .transcribe import DEFAULT_WHISPER_REPO, transcribe_reference
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -228,6 +229,14 @@ def clone_script(
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine '{engine}'. Choose from: {list(ENGINES)}")
 
+    scenes = compile_script(script)
+    if scenes is None:
+        chunks = chunk_script(script)
+    else:
+        chunks, groups = plan_chunks(scenes, chunk_script)
+    if not chunks:
+        raise ValueError("Script is empty.")
+
     def notify(msg: str, pct: float) -> None:
         if progress_cb:
             progress_cb(msg, pct)
@@ -285,12 +294,7 @@ def clone_script(
             "Could not detect speech in reference audio. Please provide a clearer clip or enter `ref_text` manually."
         )
 
-    # 2. Chunk script cleanly
-    chunks = chunk_script(script)
-    if not chunks:
-        raise ValueError("Script is empty.")
-
-    # 3. Synthesize each chunk
+    # 2. Synthesize each chunk
     generated_audios: list[np.ndarray] = []
     total = len(chunks)
     synthesis_language = detected_lang if language == "auto" else language
@@ -320,9 +324,15 @@ def clone_script(
         )
         generated_audios.append(wav)
 
-    # 4. Stitch chunks with natural pauses & smooth crossfades
+    # 3. Stitch chunks with natural pauses and smooth fades
     notify("Stitching & mastering final audio...", 0.92)
-    final_audio = _stitch_chunks(generated_audios, chunks, sr=TARGET_SAMPLE_RATE)
+    if scenes is None:
+        final_audio = _stitch_chunks(generated_audios, chunks, sr=TARGET_SAMPLE_RATE)
+    else:
+        final_audio = render_timeline(
+            scenes, groups, generated_audios, chunks, TARGET_SAMPLE_RATE,
+            _stitch_chunks, get_ffmpeg_binary(),
+        )
 
     if output_path is None:
         output_wav = OUTPUTS_DIR / f"cloned_{engine}_{stamp}.wav"

@@ -340,6 +340,12 @@
         <label for="scriptInput">Your Script (any length &mdash; paragraphs &amp; punctuation supported)</label>
         <textarea id="scriptInput" rows="9" placeholder="Paste or type the full script you want spoken in your voice and accent..."></textarea>
         <div class="hint" id="scriptStats">0 words &bull; 0 characters</div>
+        <label class="check-row">
+          <input type="checkbox" id="smartScript" checked />
+          Use local AI to interpret script directions
+        </label>
+        <button type="button" class="btn btn-secondary btn-sm" id="reviewScriptBtn">Review narration plan</button>
+        <pre id="scriptPlan" hidden aria-live="polite" style="white-space: pre-wrap;"></pre>
 
         <label for="engineSelect">Cloning Engine</label>
         <select id="engineSelect"></select>
@@ -480,7 +486,57 @@
       onProfileChange();
     });
 
+    let reviewedScript = null;
+
+    function clearScriptPlan() {
+      reviewedScript = null;
+      $("scriptPlan").hidden = true;
+    }
+
+    $("smartScript").addEventListener("change", () => {
+      clearScriptPlan();
+      $("reviewScriptBtn").disabled = !$("smartScript").checked;
+    });
+
+    async function reviewScript() {
+      const draft = $("scriptInput").value.trim();
+      if (!draft) throw new Error("Enter a script to review.");
+      const preview = $("scriptPlan");
+      preview.textContent = "Interpreting the script locally…";
+      preview.hidden = false;
+      try {
+        const form = new FormData();
+        form.append("script", draft);
+        const response = await fetch("/api/script-plan", { method: "POST", body: form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not interpret the script.");
+        if ($("scriptInput").value.trim() !== draft || !$("smartScript").checked) return;
+        reviewedScript = { draft, prepared: data.script };
+        preview.textContent = data.preview.join("\n");
+      } catch (error) {
+        preview.textContent = "";
+        preview.hidden = true;
+        throw error;
+      }
+    }
+
+    $("reviewScriptBtn").addEventListener("click", async () => {
+      $("errBox").style.display = "none";
+      $("reviewScriptBtn").disabled = true;
+      $("generateBtn").disabled = true;
+      try {
+        await reviewScript();
+      } catch (error) {
+        $("errBox").textContent = error.message;
+        $("errBox").style.display = "block";
+      } finally {
+        $("reviewScriptBtn").disabled = !$("smartScript").checked;
+        $("generateBtn").disabled = false;
+      }
+    });
+
     $("scriptInput").addEventListener("input", () => {
+      clearScriptPlan();
       const txt = $("scriptInput").value.trim();
       const words = txt ? txt.split(/\s+/).length : 0;
       $("scriptStats").textContent = `${words} words • ${txt.length} characters`;
@@ -546,6 +602,10 @@
         $("errBox").style.display = "block";
         return;
       }
+      if ($("smartScript").checked && reviewedScript?.draft !== script) {
+        $("reviewScriptBtn").click();
+        return;
+      }
       if (!profileSlug && !selectedFile && !preparedRefPath) {
         $("errBox").textContent = "Please upload a voice/video reference or select a saved profile.";
         $("errBox").style.display = "block";
@@ -560,7 +620,7 @@
 
       try {
         const fd = new FormData();
-        fd.append("script", script);
+        fd.append("script", $("smartScript").checked ? reviewedScript.prepared : script);
         fd.append("engine", $("engineSelect").value);
         fd.append("language", $("languageSelect").value);
         fd.append("speed", $("speedInput").value || "1.0");
