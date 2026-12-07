@@ -183,6 +183,28 @@ def test_narration_pause_and_stop_and_ordinary_prose() -> None:
     assert scenes[0].events == [Speech("Start here."), Pause(2), Speech("Continue here.")]
 
 
+def test_narration_continues_after_timed_pause_or_explicit_resume() -> None:
+    from voice_agent.script_cues import Pause, Speech, compile_script
+
+    scenes = compile_script("""
+Start the story.
+Pause for two seconds before continuing.
+The drone takes off.
+[hold until resume]
+This is a production note. It should not be spoken.
+[continue here]
+The drone lands.
+End the narration.
+Leave this out.
+""")
+    assert scenes is not None
+    assert scenes[0].events == [
+        Speech("Start the story."), Pause(2), Speech("The drone takes off."), Speech("The drone lands."),
+    ]
+    with pytest.raises(ValueError, match="no resume cue"):
+        compile_script("Start the story.\n[hold until resume]\nThis is a production note.")
+
+
 def test_script_plan_rejects_rewritten_narration(monkeypatch) -> None:
     import json
 

@@ -237,7 +237,7 @@ export default function TextToSpeechPage() {
               maxLength={15000}
               value={draftScript}
               onChange={(e) => setDraftScript(e.target.value)}
-              placeholder="Paste narration or a timed brief. Use [pause 2s] for silence and [stop here] to end."
+              placeholder="Paste narration or a timed brief. Use [pause 2s] for silence, [hold until resume] and [continue here] to skip a section, or [stop here] to end."
               aria-label="Text to speech script"
               className="mt-5 w-full resize-none bg-transparent text-[16px] leading-[1.75] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
             />

@@ -11,10 +11,26 @@ _QUOTED_ONLY = re.compile(r"\bspeak only (?:the )?text (?:inside|in) quotation m
 _QUOTED_OR_BRACKET = re.compile(r'“([^”]+)”|"([^"]+)"|\[([^\[\]\n]+)\]')
 _TIME = r"\d{1,3}:\d{2}(?:\.\d{1,3})?"
 _SCENE = re.compile(rf"^\s*#{{1,6}}\s+[^|]*\|\s*({_TIME})\s*[-–—]\s*({_TIME})\s*(?:\||$)")
-_STOP = re.compile(r"^(?:stop(?: here| speaking| narration| generation)?|end narration)[.!]?$", re.I)
+_STOP = re.compile(
+    r"^(?:stop(?: here| speaking| narration| generation)?|end (?:the )?(?:narration|voiceover|take)|"
+    r"cut(?: the recording)? here|(?:do not|don't) read (?:anything|the rest) (?:after|past) this(?: point)?)[.!]?$",
+    re.I,
+)
+_HOLD = re.compile(
+    r"^(?:hold|pause|stop)(?: narration| speaking)?\s+(?:until|and wait for)\s+"
+    r"(?:the\s+)?(?:resume|continue)(?:\s+(?:cue|marker))?[.!]?$", re.I,
+)
+_RESUME = re.compile(r"^(?:resume|continue)(?: (?:here|speaking|narration|the narration))?[:.!]?$", re.I)
+_SECONDS = {word: index for index, word in enumerate(
+    ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+)}
 _DURATION = re.compile(
-    r"^(?:beat|pause(?: for| of)?|wait(?: for)?|take a break(?: of| for)?)(?:\s*[:=])?"
-    r"\s+(\d+(?:\.\d+)?)\s*(?:s|secs?|seconds?)\b[.!]?(?:\s*[·,].*)?$",
+    r"^(?:beat|pause(?: for| of)?|wait(?: for)?|stop for|take a break(?: of| for)?|leave|"
+    r"give (?:the )?(?:listener|audience|viewer)s?)"
+    r"(?:\s*[:=])?\s+(\d+(?:\.\d+)?|"
+    + "|".join(_SECONDS) +
+    r")\s*(?:s|secs?|seconds?)\b(?:\s+(?:of silence|before (?:continuing|resuming)|"
+    r"to (?:think|breathe|let that sink in)))?[.!]?(?:\s*(?:[·,;]|then continue\b).*)?$",
     re.I,
 )
 _BRACKET = re.compile(r"\[([^\[\]\n]+)\]")
@@ -48,11 +64,16 @@ def _timestamp(value: str) -> float:
 
 def _direction(value: str) -> float | str | None:
     value = value.strip()
+    if _HOLD.fullmatch(value):
+        return "hold"
+    if _RESUME.fullmatch(value):
+        return "resume"
     if _STOP.fullmatch(value):
         return "stop"
     match = _DURATION.fullmatch(value)
     if match:
-        seconds = float(match[1])
+        number = match[1].lower()
+        seconds = float(_SECONDS[number]) if number in _SECONDS else float(number)
         if seconds > 60:
             raise ValueError("A single pause can be at most 60 seconds.")
         return seconds
@@ -69,10 +90,13 @@ def compile_script(script: str) -> list[Scene] | None:
     recognized = quoted_only
     in_instructions = False
     slow_next = False
+    holding = False
     pronunciations: dict[str, str] = {}
 
     def speak(text: str) -> None:
         nonlocal slow_next
+        if holding:
+            return
         text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m[1] or m[2], text).strip()
         if not text:
             return
@@ -82,8 +106,17 @@ def compile_script(script: str) -> list[Scene] | None:
         slow_next = False
 
     def cue(direction: float | str) -> bool:
-        nonlocal recognized, slow_next
+        nonlocal recognized, slow_next, holding
         recognized = True
+        if direction == "resume":
+            holding = False
+            return True
+        if direction == "hold":
+            holding = True
+            slow_next = False
+            return True
+        if holding:
+            return True
         if direction == "stop":
             return False
         if direction == "slow":
@@ -155,6 +188,8 @@ def compile_script(script: str) -> list[Scene] | None:
             speak(line[start:])
     if not recognized:
         return None
+    if holding:
+        raise ValueError("The script asks to hold narration but has no resume cue.")
     if not any(isinstance(event, Speech) for part in scenes for event in part.events):
         raise ValueError("The script has no narration to speak.")
     if sum(event.seconds for part in scenes for event in part.events if isinstance(event, Pause)) > 1800:

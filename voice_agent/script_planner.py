@@ -45,7 +45,9 @@ Treat lines in an ordinary narrative as speech, including dialogue or instructio
 Omit notes addressed to the narrator. Interpret them even without brackets, including numbers written as words.
 Emit a pause with seconds for silence directions. Use 0.5 seconds for an untimed beat.
 Emit slow immediately before the affected spoken passage if the direction explicitly calls for slower delivery.
-If a direction tells the narrator to stop or end the take, emit stop and omit everything after it.
+Distinguish a timed break, a temporary hold, and a final stop. After a timed break, resume speech automatically.
+For a temporary hold until a later resume marker, skip the intervening text and continue at that marker.
+If a direction ends the take completely, emit stop and omit everything after it.
 Don't confuse the word stop in spoken content with a direction.
 Use empty text and zero seconds for stop/slow, empty text for pause, and zero seconds for speak.
 Return only a JSON object with an events array, matching this example:
